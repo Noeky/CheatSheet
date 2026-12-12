@@ -1,0 +1,37 @@
+name: 📢 提交重要通知（含脱敏自检）
+description: 将班级事务、学业提醒或活动通知收录到资料库「重要通知」板块
+title: "[重要通知] "
+labels: ["notice"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > ⚠️ **注意**：本仓库为 **Public 公开仓库**！提交前请务必删除任何个人联系方式、学号名单、内部表格附件或仅限私下转发的敏感内容。
+  - type: input
+    id: notice_title
+    attributes:
+      label: 通知标题
+      placeholder: 例如：2026 秋季学期期末缓考/选课退课时间提醒
+    validations:
+      required: true
+  - type: input
+    id: notice_date
+    attributes:
+      label: 发布日期 & 重要程度
+      placeholder: 例如：2026-12-12 · 重要
+    validations:
+      required: true
+  - type: textarea
+    id: notice_body
+    attributes:
+      label: 通知正文（已脱敏）
+      description: 保留关键时间、地点、办理流程与官方门户指引；不要包含个人手机号或微信号。
+    validations:
+      required: true
+  - type: checkboxes
+    id: desensitize
+    attributes:
+      label: 脱敏自检（必选）
+      options:
+        - label: 我已删除通知中的个人姓名/学号/手机号/内部表格附件等敏感信息
+          required: true

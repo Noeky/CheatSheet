@@ -1,0 +1,18 @@
+{
+  "name": "pku-class-cheatsheet",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "班级共享资料库：学习资料、课程教学班 DDL 看板、重要通知、班级相册与意见建议",
+  "scripts": {
+    "sync": "node scripts/sync-ddl.mjs",
+    "check:publish": "node scripts/check-publish.mjs",
+    "docs:dev": "node scripts/sync-ddl.mjs && vitepress dev docs",
+    "docs:build": "node scripts/sync-ddl.mjs && vitepress build docs",
+    "docs:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "gray-matter": "^4.0.3",
+    "vitepress": "^1.6.4"
+  }
+}

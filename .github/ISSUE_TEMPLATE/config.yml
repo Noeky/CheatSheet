@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🌐 在线访问班级共享资料库网站
+    url: https://noeky.github.io/CheatSheet/
+    about: 直接在线搜索学习资料、筛选教学班 DDL、查看通知与相册
+  - name: 📖 阅读零基础贡献指南
+    url: https://noeky.github.io/CheatSheet/guide/contributing
+    about: 了解如何在网页端 3 步修改或提交资料 Pull Request

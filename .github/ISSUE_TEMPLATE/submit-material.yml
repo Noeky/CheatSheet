@@ -1,0 +1,53 @@
+name: 📚 免 Git 投稿：学习资料 / 班级图片 / DDL 更新
+description: 不会用 Git 也没关系，填写此表单即可提交课程资料、北大网盘链接或教学班 DDL
+title: "[资料/DDL投稿] "
+labels: ["submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎投稿学习资料、教学班 DDL 或班级相册网盘链接！
+        - 如果文件超过 **10 MB** 或属于班级活动原图，请先上传至 **北大网盘** 后把分享链接贴在下方。
+        - 本仓库为 **公开仓库**，请勿填写个人隐私或未授权的受版权保护内容。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 投稿类型
+      options:
+        - 新增或更新教学班 DDL（大作业/实验/考试时间）
+        - 分享课程学习资料 / 北大网盘链接
+        - 补充班级活动相册网盘链接
+    validations:
+      required: true
+  - type: input
+    id: course
+    attributes:
+      label: 课程名称（或活动名称）
+      placeholder: 例如：数据结构与算法 / 2026 秋季飞盘活动
+    validations:
+      required: true
+  - type: input
+    id: class_info
+    attributes:
+      label: 学期与教学班 / 任课教师（如为相册可填“不适用”）
+      placeholder: 例如：2026 秋季 · 01班 · 张老师
+  - type: textarea
+    id: content
+    attributes:
+      label: 资料链接 / DDL 详情 / 文字笔记
+      description: 若提交 DDL，请写明「事项名称 + 类型 + 截止时间（精确到分）+ 地点/提交方式」。
+      placeholder: |
+        示例：
+        - DDL：期末大作业 | 类型：大作业 | 截止：2026-12-28 23:59 | 提交方式：教学网
+        - 北大网盘链接：https://disk.pku.edu.cn/... （校内可见 / 提取码说明）
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 公开仓库规范自检
+      options:
+        - label: 我确认投稿内容不含个人隐私（学号/手机号/身份证号/未打码隐私截图）
+          required: true
+        - label: 我确认未上传侵权整本付费教材或违反课程学术诚信的作业源码
+          required: true
