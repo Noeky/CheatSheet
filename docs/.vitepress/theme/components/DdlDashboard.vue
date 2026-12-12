@@ -72,11 +72,19 @@ const typeOptions = ['大作业', '考试', '平时作业', '实验', '报名', 
 
 const hasPresetCourse = computed(() => Boolean(props.courseFilter || props.courseCodeFilter));
 
+const ADMIN_STORAGE_KEY = 'pku_class_admin_passcode';
+
 const selectedDate = ref<string>('');
 const showForm = ref(false);
 const submitting = ref(false);
 const formError = ref('');
 const formSuccess = ref('');
+
+const adminPasscode = ref('');
+const showAdminPrompt = ref(false);
+const adminInput = ref('');
+const adminError = ref('');
+const deletingId = ref('');
 
 const form = reactive({
   title: '',
@@ -95,6 +103,14 @@ const form = reactive({
 
 onMounted(async () => {
   nowMs.value = Date.now();
+
+  if (typeof window !== 'undefined') {
+    try {
+      adminPasscode.value = sessionStorage.getItem(ADMIN_STORAGE_KEY) || '';
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   if (!props.compact && typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
@@ -429,6 +445,67 @@ function onSelectDate(dateStr: string) {
   selectedDate.value = dateStr;
 }
 
+function enableAdmin() {
+  const code = adminInput.value.trim();
+  if (!code) return;
+  adminPasscode.value = code;
+  adminInput.value = '';
+  showAdminPrompt.value = false;
+  adminError.value = '';
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.setItem(ADMIN_STORAGE_KEY, code);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function exitAdmin() {
+  adminPasscode.value = '';
+  adminError.value = '';
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function deleteDdl(item: DdlItem) {
+  if (!item.id || !apiBaseUrl || !adminPasscode.value) return;
+  if (typeof window !== 'undefined' && !window.confirm(`确定删除「${item.title}」吗？`)) {
+    return;
+  }
+
+  deletingId.value = item.id;
+  adminError.value = '';
+  try {
+    const res = await fetch(`${apiBaseUrl}/api/ddls/${encodeURIComponent(item.id)}`, {
+      method: 'DELETE',
+      headers: {
+        'X-Admin-Passcode': adminPasscode.value
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 403) {
+      exitAdmin();
+      adminError.value = '管理员口令不正确，已退出管理模式。';
+      return;
+    }
+    if (!res.ok) {
+      adminError.value = data?.error || `删除失败（${res.status}）`;
+      return;
+    }
+    liveItems.value = liveItems.value.filter((x) => x.id !== item.id);
+  } catch {
+    adminError.value = '删除请求失败，请稍后重试。';
+  } finally {
+    deletingId.value = '';
+  }
+}
+
 function toggleForm() {
   showForm.value = !showForm.value;
   formError.value = '';
@@ -691,14 +768,46 @@ async function handleSubmit() {
         <div v-if="!compact || selectedDate" class="ddl-summary-bar">
           <span v-if="!compact">共显示 {{ filteredItems.length }} 项（总计 {{ allItems.length }} 项）</span>
           <span v-else>已按日历筛选</span>
-          <button
-            v-if="selectedDate"
-            type="button"
-            class="ddl-date-chip"
-            @click="selectedDate = ''"
-          >
-            📅 {{ selectedDate }} ×
-          </button>
+          <div class="ddl-summary-actions">
+            <button
+              v-if="selectedDate"
+              type="button"
+              class="ddl-date-chip"
+              @click="selectedDate = ''"
+            >
+              📅 {{ selectedDate }} ×
+            </button>
+            <template v-if="!compact && apiBaseUrl">
+              <button
+                v-if="!adminPasscode"
+                type="button"
+                class="admin-trigger"
+                @click="showAdminPrompt = !showAdminPrompt; adminError = ''"
+              >
+                管理
+              </button>
+              <span v-else class="admin-status">
+                管理模式
+                <button type="button" class="admin-exit-btn" @click="exitAdmin">退出</button>
+              </span>
+            </template>
+          </div>
+        </div>
+
+        <form v-if="!compact && showAdminPrompt && !adminPasscode" class="admin-bar" @submit.prevent="enableAdmin">
+          <input
+            v-model="adminInput"
+            type="password"
+            class="admin-input"
+            placeholder="输入管理员口令以启用删除"
+            required
+          />
+          <button type="submit" class="admin-confirm-btn">开启</button>
+          <button type="button" class="admin-cancel-btn" @click="showAdminPrompt = false">取消</button>
+        </form>
+
+        <div v-if="adminError" class="ddl-feedback error">
+          {{ adminError }}
         </div>
 
         <div v-if="filteredItems.length > 0" class="ddl-list">
@@ -725,6 +834,15 @@ async function handleSubmit() {
                   {{ getCountdownInfo(item).text }}
                 </span>
                 <span class="ddl-due-text">{{ item.due }}</span>
+                <button
+                  v-if="!compact && adminPasscode && item.id"
+                  type="button"
+                  class="admin-delete-btn"
+                  :disabled="deletingId === item.id"
+                  @click="deleteDdl(item)"
+                >
+                  {{ deletingId === item.id ? '删除中' : '删除' }}
+                </button>
               </div>
             </div>
 

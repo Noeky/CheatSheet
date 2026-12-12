@@ -1002,3 +1002,127 @@ html {
     justify-content: space-between;
   }
 }
+
+/* 管理员模式（低调控制条与删除按钮） */
+.ddl-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.admin-trigger,
+.admin-exit-btn {
+  padding: 0.14rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vp-c-text-3);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-trigger:hover,
+.admin-exit-btn:hover {
+  color: var(--vp-c-text-1);
+  border-color: var(--vp-c-divider);
+}
+
+.admin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+}
+
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.9rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background-color: var(--vp-c-bg-soft);
+}
+
+.admin-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 0.36rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background-color: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  font-size: 0.84rem;
+}
+
+.admin-confirm-btn {
+  padding: 0.36rem 0.8rem;
+  border-radius: 6px;
+  border: none;
+  background-color: var(--vp-c-brand-1);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-cancel-btn {
+  padding: 0.34rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background-color: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.admin-delete-btn {
+  padding: 0.22rem 0.58rem;
+  border-radius: 6px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background-color: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.admin-delete-btn:hover:not(:disabled) {
+  background-color: rgba(220, 38, 38, 0.16);
+  border-color: #dc2626;
+}
+
+.admin-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dark .admin-delete-btn {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+  background-color: rgba(248, 113, 113, 0.12);
+}
+
+.vp-doc a.admin-manage-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.58rem;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background-color: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 0.76rem;
+  font-weight: 500;
+  text-decoration: none !important;
+}
+
+.vp-doc a.admin-manage-link:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}

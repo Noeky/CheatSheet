@@ -9,7 +9,9 @@ jobs:
   ingest:
     if: >-
       github.event.label.name == 'approved' &&
-      contains(github.event.issue.labels.*.name, 'submission')
+      (contains(github.event.issue.labels.*.name, 'submission') ||
+       startsWith(github.event.issue.title, '[资料投稿]') ||
+       contains(github.event.issue.body, '### 课程编号'))
     runs-on: ubuntu-latest
     permissions:
       contents: write

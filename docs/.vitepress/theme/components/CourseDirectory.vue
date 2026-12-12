@@ -12,6 +12,7 @@ interface CourseIndexEntry {
   className?: string;
   teacher?: string;
   link: string;
+  repoPath?: string;
 }
 
 interface LiveCourseEntry {
@@ -27,8 +28,13 @@ interface CourseCard {
   course: string;
   department: string;
   link: string;
+  repoDir: string;
+  hasStaticDocs: boolean;
+  isLive: boolean;
   classes: { label: string; link: string }[];
 }
+
+const ADMIN_STORAGE_KEY = 'pku_class_admin_passcode';
 
 const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
   .trim()
@@ -50,7 +56,20 @@ const form = reactive({
   passcode: ''
 });
 
+const adminPasscode = ref('');
+const showAdminPrompt = ref(false);
+const adminInput = ref('');
+const adminError = ref('');
+const deletingCode = ref('');
+
 onMounted(async () => {
+  if (typeof window !== 'undefined') {
+    try {
+      adminPasscode.value = sessionStorage.getItem(ADMIN_STORAGE_KEY) || '';
+    } catch {
+      // ignore
+    }
+  }
   if (!apiBaseUrl) return;
   try {
     const res = await fetch(`${apiBaseUrl}/api/courses`);
@@ -78,9 +97,16 @@ const courses = computed<CourseCard[]>(() => {
         course: entry.course || code,
         department: entry.department || '',
         link: '',
+        repoDir: '',
+        hasStaticDocs: true,
+        isLive: false,
         classes: []
       };
       map.set(key, card);
+    }
+
+    if (!card.repoDir && entry.repoPath) {
+      card.repoDir = entry.repoPath.replace(/\/(classes\/[^/]+|index\.md)$/, '');
     }
 
     if (!entry.className && !entry.teacher) {
@@ -99,6 +125,7 @@ const courses = computed<CourseCard[]>(() => {
     if (!code) continue;
     const existing = map.get(code);
     if (existing) {
+      existing.isLive = true;
       if (!existing.department && live.department) {
         existing.department = live.department;
       }
@@ -110,6 +137,9 @@ const courses = computed<CourseCard[]>(() => {
       course: live.course || code,
       department: live.department || '',
       link: '',
+      repoDir: '',
+      hasStaticDocs: false,
+      isLive: true,
       classes: []
     });
   }
@@ -152,6 +182,69 @@ function buildAddDdlUrl(card: CourseCard): string {
     params.set('course_code', card.courseCode);
   }
   return withBase(`/ddl?${params.toString()}`);
+}
+
+function enableAdmin() {
+  const code = adminInput.value.trim();
+  if (!code) return;
+  adminPasscode.value = code;
+  adminInput.value = '';
+  showAdminPrompt.value = false;
+  adminError.value = '';
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.setItem(ADMIN_STORAGE_KEY, code);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function exitAdmin() {
+  adminPasscode.value = '';
+  adminError.value = '';
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function deleteCourse(card: CourseCard) {
+  if (!card.courseCode || !apiBaseUrl || !adminPasscode.value) return;
+  if (typeof window !== 'undefined' && !window.confirm(`确定删除课程「${card.course}（${card.courseCode}）」吗？`)) {
+    return;
+  }
+
+  deletingCode.value = card.courseCode;
+  adminError.value = '';
+  try {
+    const res = await fetch(`${apiBaseUrl}/api/courses/${encodeURIComponent(card.courseCode)}`, {
+      method: 'DELETE',
+      headers: {
+        'X-Admin-Passcode': adminPasscode.value
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 403) {
+      exitAdmin();
+      adminError.value = '管理员口令不正确，已退出管理模式。';
+      return;
+    }
+    if (!res.ok) {
+      adminError.value = data?.error || `删除失败（${res.status}）`;
+      return;
+    }
+    liveCourses.value = liveCourses.value.filter(
+      (c) => String(c.courseCode || '').toUpperCase() !== card.courseCode
+    );
+  } catch {
+    adminError.value = '删除请求失败，请稍后重试。';
+  } finally {
+    deletingCode.value = '';
+  }
 }
 
 function toggleForm() {
@@ -303,6 +396,40 @@ async function handleSubmit() {
       </div>
     </form>
 
+    <div class="ddl-summary-bar">
+      <span>共 {{ filteredCourses.length }} 门课程</span>
+      <div v-if="apiBaseUrl" class="ddl-summary-actions">
+        <button
+          v-if="!adminPasscode"
+          type="button"
+          class="admin-trigger"
+          @click="showAdminPrompt = !showAdminPrompt; adminError = ''"
+        >
+          管理
+        </button>
+        <span v-else class="admin-status">
+          管理模式
+          <button type="button" class="admin-exit-btn" @click="exitAdmin">退出</button>
+        </span>
+      </div>
+    </div>
+
+    <form v-if="showAdminPrompt && !adminPasscode" class="admin-bar" @submit.prevent="enableAdmin">
+      <input
+        v-model="adminInput"
+        type="password"
+        class="admin-input"
+        placeholder="输入管理员口令以启用删除"
+        required
+      />
+      <button type="submit" class="admin-confirm-btn">开启</button>
+      <button type="button" class="admin-cancel-btn" @click="showAdminPrompt = false">取消</button>
+    </form>
+
+    <div v-if="adminError" class="ddl-feedback error">
+      {{ adminError }}
+    </div>
+
     <div v-if="filteredCourses.length > 0" class="course-grid">
       <article v-for="card in filteredCourses" :key="card.key" class="course-card">
         <div class="course-card-top">
@@ -343,6 +470,24 @@ async function handleSubmit() {
           <a class="course-action" :href="buildAddDdlUrl(card)">
             添加 DDL
           </a>
+          <a
+            v-if="adminPasscode && card.hasStaticDocs && card.repoDir"
+            class="admin-manage-link"
+            :href="`https://github.com/Noeky/CheatSheet/tree/main/${card.repoDir}`"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            管理资料 ↗
+          </a>
+          <button
+            v-if="adminPasscode && card.isLive"
+            type="button"
+            class="admin-delete-btn"
+            :disabled="deletingCode === card.courseCode"
+            @click="deleteCourse(card)"
+          >
+            {{ deletingCode === card.courseCode ? '删除中' : '删除' }}
+          </button>
         </div>
       </article>
     </div>

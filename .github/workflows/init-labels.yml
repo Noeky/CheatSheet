@@ -1,0 +1,45 @@
+name: Initialize repository Issue labels
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/init-labels.yml'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  ensure-labels:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure required labels exist
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const labels = [
+              { name: 'submission', color: '0e8a16', description: '学习资料投稿' },
+              { name: 'approved', color: '1d76db', description: '审核通过，触发自动入库' },
+              { name: 'feedback', color: '5319e7', description: '意见建议' },
+              { name: 'notice', color: 'fbca04', description: '重要通知投稿' }
+            ];
+
+            for (const label of labels) {
+              try {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ...label
+                });
+                core.info(`Created label: ${label.name}`);
+              } catch (err) {
+                if (err.status === 422) {
+                  core.info(`Label already exists: ${label.name}`);
+                } else {
+                  throw err;
+                }
+              }
+            }
