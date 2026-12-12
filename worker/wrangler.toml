@@ -1,0 +1,15 @@
+name = "pku-class-ddl-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://noeky.github.io"
+
+# 创建 KV 命名空间后（npx wrangler kv namespace create DDL_KV），取消下方注释并填入 id：
+# [[kv_namespaces]]
+# binding = "DDL_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
+
+# 请通过 Wrangler Secrets 配置口令（切勿明文写入此文件）：
+# npx wrangler secret put CLASS_PASSCODE
+# npx wrangler secret put ADMIN_PASSCODE

@@ -404,3 +404,142 @@
   gap: 0.75rem;
   margin-top: 0.9rem;
 }
+
+.ddl-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+
+.ddl-add-btn {
+  padding: 0.38rem 0.85rem;
+  border-radius: 7px;
+  border: none;
+  background-color: var(--vp-c-brand-1);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.ddl-add-btn:hover {
+  background-color: var(--vp-c-brand-2);
+}
+
+.ddl-form {
+  padding: 1rem 1.1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background-color: var(--vp-c-bg-soft);
+}
+
+.ddl-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem 0.9rem;
+}
+
+.ddl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.ddl-field label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--vp-c-text-2);
+}
+
+.ddl-field input,
+.ddl-field select {
+  padding: 0.42rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background-color: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  font-size: 0.875rem;
+}
+
+.ddl-field-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0.5rem;
+}
+
+.ddl-field-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.ddl-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.9rem;
+}
+
+.ddl-submit-btn {
+  padding: 0.45rem 1.1rem;
+  border-radius: 7px;
+  border: none;
+  background-color: var(--vp-c-brand-1);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ddl-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ddl-feedback {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 7px;
+  font-size: 0.86rem;
+}
+
+.ddl-feedback.error {
+  background-color: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+
+.dark .ddl-feedback.error {
+  background-color: rgba(248, 113, 113, 0.16);
+  color: #f87171;
+}
+
+.ddl-feedback.success {
+  background-color: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.dark .ddl-feedback.success {
+  background-color: rgba(74, 222, 128, 0.16);
+  color: #4ade80;
+}
+
+.ddl-title-static {
+  cursor: default;
+}
+
+.ddl-title-static:hover {
+  color: var(--vp-c-text-1);
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .ddl-toolbar-right {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+}

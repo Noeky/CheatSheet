@@ -3,7 +3,7 @@ layout: home
 
 hero:
   name: 班级共享资料库
-  tagline: 学习资料、分班 DDL、重要通知与班级相册。
+  tagline: 北京大学工学院2024级2班
   actions:
     - theme: brand
       text: 浏览学习资料

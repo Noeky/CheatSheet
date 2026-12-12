@@ -27,7 +27,7 @@ function loadStudySidebar() {
 export default defineConfig({
   lang: 'zh-CN',
   title: '班级共享资料库',
-  description: '学习资料 · 分班 DDL · 重要通知 · 班级相册 · 意见建议',
+  description: '北京大学工学院2024级2班',
   base: '/CheatSheet/',
   srcExclude: ['**/_template/**', '**/_template.md'],
   lastUpdated: true,
@@ -119,7 +119,7 @@ export default defineConfig({
     darkModeSwitchLabel: '主题切换',
 
     footer: {
-      copyright: '班级共享资料库'
+      copyright: '北京大学工学院2024级2班'
     }
   }
 });

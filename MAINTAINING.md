@@ -93,3 +93,57 @@ npm run check:publish  # 检查正式页面是否残留占位符
 npm run docs:dev       # 本地预览站点
 npm run docs:build     # 构建生产静态页面
 ```
+
+---
+
+## 6. 启用 DDL 在线添加接口（Cloudflare Workers，免费）
+
+为了让同学不走 PR/Issue 就能在网站 `/ddl` 页面直接点击 **「+ 添加 DDL」** 提交并秒级同步，仓库自带了极简的 Cloudflare Workers 后端（位于 `worker/` 目录）。按以下 4 步即可免费部署启用：
+
+### 第一步：创建 KV 存储并配置 `wrangler.toml`
+
+```bash
+cd worker
+npx wrangler login
+npx wrangler kv namespace create DDL_KV
+```
+
+将命令行输出的 `id` 填入 `worker/wrangler.toml` 中取消注释的 `[[kv_namespaces]]` 段落。
+
+### 第二步：设置班级口令与管理员口令
+
+```bash
+npx wrangler secret put CLASS_PASSCODE   # 发给班级同学填写的口令（防路人滥添）
+npx wrangler secret put ADMIN_PASSCODE   # 维护者删除误填 DDL 的口令
+# 可选：自定义拦截词（逗号分隔）
+# npx wrangler secret put BLOCKED_WORDS
+```
+
+### 第三步：部署 Worker
+
+```bash
+npx wrangler deploy
+```
+
+部署后会获得一个类似 `https://pku-class-ddl-api.<你的子域>.workers.dev` 的地址。
+
+### 第四步：绑定到前端站点
+
+编辑 `docs/.vitepress/theme/ddl-api.json`：
+
+```json
+{
+  "apiBaseUrl": "https://pku-class-ddl-api.<你的子域>.workers.dev"
+}
+```
+
+提交推送后即可生效。
+
+### 维护者删除误填或违规 DDL
+
+如需删除某条通过接口添加的 DDL，先查询 `/api/ddls` 找到该条目的 `id`，再执行：
+
+```bash
+curl -X DELETE "https://pku-class-ddl-api.<你的子域>.workers.dev/api/ddls/<DDL_ID>" \
+  -H "X-Admin-Passcode: <你的ADMIN_PASSCODE>"
+```
