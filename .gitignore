@@ -7,3 +7,6 @@ Thumbs.db
 
 .playwright-cli/
 output/playwright/
+
+# Cloudflare Wrangler
+.wrangler/
