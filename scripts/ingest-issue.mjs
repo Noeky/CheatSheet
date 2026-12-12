@@ -1,3 +1,4 @@
+import { formatAttachments, normalizeImages } from './attachments.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -142,18 +143,12 @@ function ensureCourseIndex({ courseCode, courseName, semester }) {
     };
     if (semester) frontmatter.semester = semester;
 
-    const bodyLines = [
-      '',
-      `# ${courseName}`,
-      '',
-      `- **课程编号**：\`${courseCode}\``
-    ];
-    if (semester) bodyLines.push(`- **记录学期**：${semester}`);
-    bodyLines.push('', '## 教学班列表', '', '## 学习资料与分享', '');
-
-    fs.writeFileSync(indexPath, matter.stringify(bodyLines.join('\n'), frontmatter), 'utf8');
+    frontmatter.pageClass = 'course-page';
+    frontmatter.title = courseName;
+    fs.writeFileSync(indexPath, matter.stringify('\n<CourseHeader />\n\n## 学习资料与分享\n', frontmatter), 'utf8');
   } else {
     const parsed = matter(fs.readFileSync(indexPath, 'utf8'));
+    if (parsed.data.course && parsed.data.course !== courseName) throw new Error('该编号对应的课程名称为 ' + parsed.data.course);
     let changed = false;
     if (!parsed.data.courseCode) {
       parsed.data.courseCode = courseCode;
@@ -197,7 +192,7 @@ function resolveClassFile({ courseDir, className, teacher }) {
   }
 
   const asciiPart = sanitizeAsciiSlug(`${teacher}-${className}`);
-  const classSlug = asciiPart ? `class-${asciiPart}` : `class-${shortHash(`${className}|${teacher}`)}`;
+  const classSlug = ['class', asciiPart.slice(0, 48), shortHash(JSON.stringify([className, teacher]))].filter(Boolean).join('-');
   return {
     classSlug,
     classPath: path.join(classesDir, `${classSlug}.md`)
@@ -213,25 +208,11 @@ function appendUnderHeading(markdownBody, heading, entryBlock) {
     return `${trimmed}\n\n${heading}\n\n${entryBlock}\n`;
   }
 
-  let insertIdx = headingIdx + 1;
-  while (insertIdx < lines.length && !/^##\s+/.test(lines[insertIdx])) {
-    insertIdx += 1;
-  }
+  const insertIdx = headingIdx + 1;
 
   const before = lines.slice(0, insertIdx).join('\n').trimEnd();
   const after = lines.slice(insertIdx).join('\n').trimStart();
   return after ? `${before}\n\n${entryBlock}\n\n${after}\n` : `${before}\n\n${entryBlock}\n`;
-}
-
-function ensureClassLinkInCourseIndex(indexPath, classSlug, classLabel) {
-  const raw = fs.readFileSync(indexPath, 'utf8');
-  const parsed = matter(raw);
-  const linkTarget = `./classes/${classSlug}`;
-  if (parsed.content.includes(linkTarget)) return;
-
-  const linkLine = `- [${classLabel}](${linkTarget})`;
-  const nextContent = appendUnderHeading(parsed.content, '## 教学班列表', linkLine);
-  fs.writeFileSync(indexPath, matter.stringify(nextContent, parsed.data), 'utf8');
 }
 
 function formatMaterialEntry({ signature, materials }) {
@@ -243,7 +224,7 @@ function formatMaterialEntry({ signature, materials }) {
   return [
     heading,
     '',
-    materials.trim()
+    '<div class="material">', '', formatAttachments(materials.trim()), '', '</div>'
   ].join('\n');
 }
 
@@ -266,6 +247,12 @@ function writeGitHubOutput(outputs) {
 function main() {
   const issue = loadInput();
   const fields = parseIssueForm(issue.body);
+  fields.materials = normalizeImages(fields.materials || '');
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === 'checks') continue;
+    if (key !== 'materials' && /[\r\n]/.test(value)) throw new Error('单行字段含换行：' + key);
+    if (/<\/?[a-z!][^>]*>|\{\{|^\s*:::/im.test(value)) throw new Error('投稿请使用普通 Markdown，不支持 HTML、模板表达式或自定义容器');
+  }
 
   const courseCode = normalizeCourseCode(fields.course_code);
   if (!courseCode) {
@@ -326,27 +313,15 @@ function main() {
         course: courseName,
         className,
         teacher,
+        pageClass: 'course-page',
+        title: courseName + ' · ' + classLabel,
         ddls: []
       };
       if (semester) fm.semester = semester;
 
       parsed = {
         data: fm,
-        content: [
-          '',
-          `# ${courseName}（${classLabel}）`,
-          '',
-          `- **课程编号**：\`${courseCode}\``,
-          `- **任课教师**：${teacher || '未指定'}`,
-          `- **教学班**：${className || '未指定'}`,
-          '',
-          '## 本班近期 DDL',
-          '',
-          '<DdlDashboard :course-code-filter="$frontmatter.courseCode" :course-filter="$frontmatter.course" />',
-          '',
-          '## 本班资料与笔记',
-          ''
-        ].join('\n')
+        content: '\n<CourseHeader />\n\n## 本班资料与笔记\n'
       };
       actions.push(`新建教学班页面（${classLabel}）`);
     }
@@ -387,7 +362,6 @@ function main() {
     }
 
     fs.writeFileSync(classPath, matter.stringify(nextBody, data), 'utf8');
-    ensureClassLinkInCourseIndex(indexPath, classSlug, classLabel);
     targetFilePath = classPath;
     pagePath = `/study/${courseCode}/classes/${classSlug}`;
   } else {

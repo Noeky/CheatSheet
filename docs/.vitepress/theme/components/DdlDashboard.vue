@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import CourseFields from './CourseFields.vue';
+import { useAdmin } from '../useAdmin';
+import Icon from './Icon.vue';
+import { computed, onUnmounted, onMounted, reactive, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import ddlData from '../../data/ddls.json';
 import courseIndexData from '../../data/course-index.json';
@@ -37,14 +40,11 @@ interface CourseIndexEntry {
   repoPath?: string;
 }
 
-interface LiveCourseEntry {
-  courseCode: string;
-  course: string;
-}
-
 const props = withDefaults(
   defineProps<{
     compact?: boolean;
+    teacherFilter?: string;
+    classFilter?: string;
     courseFilter?: string;
     courseCodeFilter?: string;
   }>(),
@@ -62,7 +62,6 @@ const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
 const staticItems = (ddlData?.items ?? []) as DdlItem[];
 const courseIndex = (courseIndexData?.items ?? []) as CourseIndexEntry[];
 const liveItems = ref<DdlItem[]>([]);
-const liveCourses = ref<LiveCourseEntry[]>([]);
 const nowMs = ref<number>(
   ddlData?.generatedAt ? new Date(ddlData.generatedAt).getTime() : 0
 );
@@ -72,18 +71,13 @@ const typeOptions = ['大作业', '考试', '平时作业', '实验', '报名', 
 
 const hasPresetCourse = computed(() => Boolean(props.courseFilter || props.courseCodeFilter));
 
-const ADMIN_STORAGE_KEY = 'pku_class_admin_passcode';
-
 const selectedDate = ref<string>('');
 const showForm = ref(false);
 const submitting = ref(false);
 const formError = ref('');
 const formSuccess = ref('');
 
-const adminPasscode = ref('');
-const showAdminPrompt = ref(false);
-const adminInput = ref('');
-const adminError = ref('');
+const { adminPasscode, showAdminPrompt, adminInput, adminError, enableAdmin, exitAdmin } = useAdmin();
 const deletingId = ref('');
 
 const form = reactive({
@@ -101,16 +95,23 @@ const form = reactive({
   passcode: ''
 });
 
+const unavailable = ref(false);
+const loading = ref(Boolean(apiBaseUrl));
+const addLink = computed(() => {
+  const params = new URLSearchParams({ add: '1' });
+  if (props.courseFilter) params.set('course', props.courseFilter);
+  if (props.courseCodeFilter) params.set('course_code', props.courseCodeFilter);
+  if (props.teacherFilter) params.set('teacher', props.teacherFilter);
+  if (props.classFilter) params.set('class_name', props.classFilter);
+  return withBase('/ddl?' + params);
+});
+
+let timer: number;
+onUnmounted(() => clearInterval(timer));
 onMounted(async () => {
+  timer = window.setInterval(() => { nowMs.value = Date.now(); }, 30000);
   nowMs.value = Date.now();
 
-  if (typeof window !== 'undefined') {
-    try {
-      adminPasscode.value = sessionStorage.getItem(ADMIN_STORAGE_KEY) || '';
-    } catch {
-      // ignore storage errors
-    }
-  }
 
   if (!props.compact && typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
@@ -122,6 +123,8 @@ onMounted(async () => {
     if (qCode || qCourse) {
       form.category = '课程';
       form.type = '大作业';
+      form.teacher = params.get('teacher') || '';
+      form.className = params.get('class_name') || '';
       if (qCode) form.courseCode = qCode;
       if (qCourse) form.course = qCourse;
     }
@@ -129,81 +132,21 @@ onMounted(async () => {
 
   if (!apiBaseUrl) return;
 
-  const [ddlRes, courseRes] = await Promise.allSettled([
-    fetch(`${apiBaseUrl}/api/ddls`),
-    fetch(`${apiBaseUrl}/api/courses`)
-  ]);
-
-  if (ddlRes.status === 'fulfilled' && ddlRes.value.ok) {
-    try {
-      const data = await ddlRes.value.json();
-      if (Array.isArray(data?.items)) {
-        liveItems.value = data.items;
-      }
-    } catch {
-      // ignore
-    }
+  async function loadItems(path: string) {
+    const res = await fetch(apiBaseUrl + path, { signal: AbortSignal.timeout(9000) });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    if (!Array.isArray(data.items)) throw new Error();
+    return data.items;
   }
-
-  if (courseRes.status === 'fulfilled' && courseRes.value.ok) {
-    try {
-      const data = await courseRes.value.json();
-      if (Array.isArray(data?.items)) {
-        liveCourses.value = data.items;
-      }
-    } catch {
-      // ignore
-    }
+  try {
+    liveItems.value = [...await loadItems('/api/ddls'), ...liveItems.value];
+  } catch {
+    unavailable.value = true;
+  } finally {
+    loading.value = false;
   }
 });
-
-const knownCourses = computed(() => {
-  const map = new Map<string, { courseCode: string; course: string }>();
-  for (const entry of courseIndex) {
-    const code = String(entry.courseCode || '').trim().toUpperCase();
-    const name = String(entry.course || '').trim();
-    if (!code && !name) continue;
-    const key = code || `NAME:${name}`;
-    if (!map.has(key)) {
-      map.set(key, { courseCode: code, course: name });
-    }
-  }
-  for (const live of liveCourses.value) {
-    const code = String(live.courseCode || '').trim().toUpperCase();
-    const name = String(live.course || '').trim();
-    if (!code) continue;
-    if (!map.has(code)) {
-      map.set(code, { courseCode: code, course: name });
-    }
-  }
-  return Array.from(map.values()).sort(
-    (a, b) => a.course.localeCompare(b.course, 'zh-CN') || a.courseCode.localeCompare(b.courseCode, 'en')
-  );
-});
-
-watch(
-  () => form.courseCode,
-  (val) => {
-    const code = val.trim().toUpperCase();
-    if (!code) return;
-    const matched = knownCourses.value.find((c) => c.courseCode === code);
-    if (matched && matched.course && !form.course.trim()) {
-      form.course = matched.course;
-    }
-  }
-);
-
-watch(
-  () => form.course,
-  (val) => {
-    const name = val.trim();
-    if (!name || form.courseCode.trim()) return;
-    const matches = knownCourses.value.filter((c) => c.course === name && c.courseCode);
-    if (matches.length === 1) {
-      form.courseCode = matches[0].courseCode;
-    }
-  }
-);
 
 function resolveCourseLink(item: DdlItem): string {
   if (item.courseLink) return item.courseLink;
@@ -219,7 +162,7 @@ function resolveCourseLink(item: DdlItem): string {
       (entry) => String(entry.courseCode || '').trim().toUpperCase() === code
     );
   }
-  if (candidates.length === 0 && c) {
+  if (!code && c) {
     candidates = courseIndex.filter((entry) => entry.course === c);
   }
   if (candidates.length === 0) return '';
@@ -232,12 +175,12 @@ function resolveCourseLink(item: DdlItem): string {
   );
   if (exact) return exact.link;
 
-  if (t) {
+  if (t && !cls) {
     const byTeacher = candidates.find((entry) => entry.teacher === t);
     if (byTeacher) return byTeacher.link;
   }
 
-  if (cls) {
+  if (cls && !t) {
     const byClass = candidates.find((entry) => entry.className === cls);
     if (byClass) return byClass.link;
   }
@@ -269,6 +212,7 @@ const allItems = computed(() => {
     if (!merged.has(key)) {
       merged.set(key, {
         ...item,
+        course: item.course || (courseCode && courseIndex.find(entry => entry.courseCode === courseCode)?.course),
         courseCode,
         category
       });
@@ -312,7 +256,7 @@ watch(
 const courseOptions = computed(() => {
   const set = new Set<string>();
   for (const item of allItems.value) {
-    if (item.course) set.add(item.course);
+    if (item.course || item.courseCode) set.add(item.course || item.courseCode!);
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
 });
@@ -325,7 +269,7 @@ const classOptions = computed(() => {
   const set = new Set<string>();
   for (const item of allItems.value) {
     if (!item.course && !item.courseCode) continue;
-    if (selectedCourse.value !== 'all' && item.course !== selectedCourse.value) {
+    if (selectedCourse.value !== 'all' && (item.course || item.courseCode) !== selectedCourse.value) {
       continue;
     }
     const label = classLabel(item);
@@ -395,6 +339,8 @@ function matchesPresetCourse(item: DdlItem): boolean {
 
   const itemCode = String(item.courseCode || '').trim().toUpperCase();
   const itemName = String(item.course || '').trim();
+  if (props.teacherFilter && item.teacher && props.teacherFilter !== item.teacher) return false;
+  if (props.classFilter && item.className && item.className !== '公共/统一要求' && props.classFilter !== item.className) return false;
   if (targetCode && itemCode) {
     return itemCode === targetCode;
   }
@@ -419,7 +365,7 @@ const attributeFilteredItems = computed(() =>
     ) {
       return false;
     }
-    if (!hasPresetCourse.value && selectedCourse.value !== 'all' && item.course !== selectedCourse.value) {
+    if (!hasPresetCourse.value && selectedCourse.value !== 'all' && (item.course || item.courseCode) !== selectedCourse.value) {
       return false;
     }
     if (selectedClass.value !== 'all' && classLabel(item) !== selectedClass.value) return false;
@@ -430,47 +376,15 @@ const attributeFilteredItems = computed(() =>
 
 const filteredItems = computed(() => {
   const list = attributeFilteredItems.value.filter((item) => {
-    if (selectedDate.value) {
-      return itemDueDate(item) === selectedDate.value;
-    }
-    const expired = item.timestamp < nowMs.value;
-    if ((props.compact || hideExpired.value) && expired) return false;
-    return true;
+    if (hideExpired.value && item.timestamp < nowMs.value) return false;
+    return !selectedDate.value || itemDueDate(item) === selectedDate.value;
   });
 
-  return props.compact && !selectedDate.value ? list.slice(0, 6) : list;
+  return props.compact && !hasPresetCourse.value && !selectedDate.value ? list.slice(0, 6) : list;
 });
 
 function onSelectDate(dateStr: string) {
   selectedDate.value = dateStr;
-}
-
-function enableAdmin() {
-  const code = adminInput.value.trim();
-  if (!code) return;
-  adminPasscode.value = code;
-  adminInput.value = '';
-  showAdminPrompt.value = false;
-  adminError.value = '';
-  if (typeof window !== 'undefined') {
-    try {
-      sessionStorage.setItem(ADMIN_STORAGE_KEY, code);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function exitAdmin() {
-  adminPasscode.value = '';
-  adminError.value = '';
-  if (typeof window !== 'undefined') {
-    try {
-      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-  }
 }
 
 async function deleteDdl(item: DdlItem) {
@@ -588,7 +502,10 @@ async function handleSubmit() {
     form.location = '';
     form.note = '';
     form.passcode = '';
-    formSuccess.value = '添加成功！';
+    selectedDate.value = '';
+    selectedCategory.value = selectedCourse.value = selectedClass.value = selectedType.value = 'all';
+    if (data.item?.timestamp < Date.now()) hideExpired.value = false;
+    formSuccess.value = '已添加「' + title + '」';
     showForm.value = false;
   } catch {
     formError.value = '网络请求失败，请稍后重试。';
@@ -641,7 +558,7 @@ async function handleSubmit() {
 
       <div class="ddl-toolbar-right">
         <label class="ddl-toggle">
-          <input v-model="hideExpired" type="checkbox" :disabled="Boolean(selectedDate)" />
+          <input v-model="hideExpired" type="checkbox" />
           <span>隐藏已过期</span>
         </label>
 
@@ -687,54 +604,9 @@ async function handleSubmit() {
           </div>
         </div>
 
-        <template v-if="form.category === '课程'">
-          <div class="ddl-field">
-            <label for="f-course-code">课程编号（推荐填写）</label>
-            <input
-              id="f-course-code"
-              v-model="form.courseCode"
-              type="text"
-              maxlength="24"
-              list="ddl-course-code-suggestions"
-              placeholder="例如：04830050"
-            />
-            <datalist id="ddl-course-code-suggestions">
-              <option
-                v-for="c in knownCourses.filter((x) => x.courseCode)"
-                :key="c.courseCode"
-                :value="c.courseCode"
-              >
-                {{ c.course }}
-              </option>
-            </datalist>
-          </div>
-
-          <div class="ddl-field">
-            <label for="f-course">关联课程 *</label>
-            <input
-              id="f-course"
-              v-model="form.course"
-              type="text"
-              maxlength="60"
-              list="ddl-course-suggestions"
-              placeholder="例如：数据结构与算法"
-              required
-            />
-            <datalist id="ddl-course-suggestions">
-              <option v-for="c in knownCourses" :key="`${c.courseCode}-${c.course}`" :value="c.course" />
-            </datalist>
-          </div>
-
-          <div class="ddl-field">
-            <label for="f-teacher">任课教师（选填）</label>
-            <input id="f-teacher" v-model="form.teacher" type="text" maxlength="30" placeholder="例如：张老师" />
-          </div>
-
-          <div class="ddl-field">
-            <label for="f-class">教学班（选填）</label>
-            <input id="f-class" v-model="form.className" type="text" maxlength="30" placeholder="例如：01班" />
-          </div>
-        </template>
+        <CourseFields v-if="form.category === '课程'" :items="allItems"
+          v-model:course="form.course" v-model:code="form.courseCode"
+          v-model:teacher="form.teacher" v-model:group="form.className" />
 
         <div class="ddl-field">
           <label for="f-location">地点 / 提交方式</label>
@@ -748,7 +620,7 @@ async function handleSubmit() {
 
         <div class="ddl-field">
           <label for="f-passcode">班级口令 *</label>
-          <input id="f-passcode" v-model="form.passcode" type="password" placeholder="输入班级口令" required />
+          <input id="f-passcode" v-model="form.passcode" type="password" autocomplete="current-password" placeholder="输入班级口令" required />
         </div>
       </div>
 
@@ -763,10 +635,16 @@ async function handleSubmit() {
       </div>
     </form>
 
-    <div class="ddl-layout">
+    <div v-if="hasPresetCourse" class="course-deadlines">
+      <strong>近期 DDL</strong>
+      <span v-if="!filteredItems.length">{{ loading ? '正在加载…' : unavailable ? '在线数据暂不可用' : '暂无待办' }}</span>
+      <a :href="addLink">＋ 添加 DDL</a>
+    </div>
+    <div v-if="unavailable && (!hasPresetCourse || filteredItems.length)" class="ddl-feedback error" role="status">未能加载在线 DDL，仅显示已发布的静态数据。</div>
+    <div class="ddl-layout" :class="{ inline: hasPresetCourse }">
       <div class="ddl-main">
         <div v-if="!compact || selectedDate" class="ddl-summary-bar">
-          <span v-if="!compact">共显示 {{ filteredItems.length }} 项（总计 {{ allItems.length }} 项）</span>
+          <span v-if="!compact">{{ filteredItems.length }} 项日程</span>
           <span v-else>已按日历筛选</span>
           <div class="ddl-summary-actions">
             <button
@@ -775,7 +653,7 @@ async function handleSubmit() {
               class="ddl-date-chip"
               @click="selectedDate = ''"
             >
-              📅 {{ selectedDate }} ×
+              {{ selectedDate }} ×
             </button>
             <template v-if="!compact && apiBaseUrl">
               <button
@@ -797,7 +675,7 @@ async function handleSubmit() {
         <form v-if="!compact && showAdminPrompt && !adminPasscode" class="admin-bar" @submit.prevent="enableAdmin">
           <input
             v-model="adminInput"
-            type="password"
+            type="password" autocomplete="current-password"
             class="admin-input"
             placeholder="输入管理员口令以启用删除"
             required
@@ -817,63 +695,35 @@ async function handleSubmit() {
             class="ddl-card"
             :class="[`level-${getCountdownInfo(item).level}`, { 'is-expired': getCountdownInfo(item).expired }]"
           >
-            <div class="ddl-card-top">
-              <div class="ddl-card-title-wrap">
-                <a
-                  v-if="resolveCourseLink(item)"
-                  class="ddl-title"
-                  :href="withBase(resolveCourseLink(item))"
-                >
-                  {{ item.title }}
-                </a>
-                <span v-else class="ddl-title ddl-title-static">{{ item.title }}</span>
-              </div>
-
-              <div class="ddl-card-right">
-                <span class="ddl-badge" :class="getCountdownInfo(item).level">
-                  {{ getCountdownInfo(item).text }}
-                </span>
-                <span class="ddl-due-text">{{ item.due }}</span>
-                <button
-                  v-if="!compact && adminPasscode && item.id"
-                  type="button"
-                  class="admin-delete-btn"
-                  :disabled="deletingId === item.id"
-                  @click="deleteDdl(item)"
-                >
-                  {{ deletingId === item.id ? '删除中' : '删除' }}
-                </button>
-              </div>
+            <time :datetime="item.dueIso" :title="item.due">
+              <strong>{{ item.due.slice(5,10).replace('-', '/') }}</strong>
+              {{ item.due.slice(11,16) || '23:59' }}
+            </time>
+            <div class="ddl-copy">
+              <a v-if="resolveCourseLink(item) && !hasPresetCourse" class="ddl-title" :href="withBase(resolveCourseLink(item))">{{ item.title }}</a>
+              <strong v-else class="ddl-title">{{ item.title }}</strong>
+              <div>{{ [badgeLabel(item), item.type, item.location].filter(Boolean).join(' · ') }}</div>
+              <div v-if="item.note">{{ item.note }}</div>
             </div>
-
-            <div class="ddl-card-bottom">
-              <span class="ddl-course-tag">{{ badgeLabel(item) }}</span>
-              <span class="ddl-type-tag">{{ item.type }}</span>
-              <span v-if="item.location" class="ddl-meta-chip">📍 {{ item.location }}</span>
-              <span v-if="item.note" class="ddl-meta-chip">📝 {{ item.note }}</span>
-              <a
-                v-if="resolveCourseLink(item)"
-                class="ddl-course-link"
-                :href="withBase(resolveCourseLink(item))"
-              >
-                课程资料 →
-              </a>
+            <div class="ddl-status">
+              <span class="ddl-badge">{{ getCountdownInfo(item).text }}</span>
+              <button v-if="!compact && adminPasscode && item.id" class="admin-delete-btn" :disabled="!!deletingId" @click="deleteDdl(item)">删除</button>
             </div>
           </div>
         </div>
-
-        <div v-else class="ddl-empty">
-          <p v-if="selectedDate">
-            {{ selectedDate }} 暂无 DDL。
-            <button type="button" class="ddl-empty-reset" @click="selectedDate = ''">查看全部</button>
-          </p>
-          <p v-else>当前暂无 DDL。</p>
+        <div v-else-if="!hasPresetCourse" class="ddl-empty">
+          <span class="symbol"><Icon name="check"/></span>
+          <strong v-if="loading">正在加载日程…</strong>
+          <strong v-else-if="selectedDate">{{ selectedDate }} 没有符合条件的日程</strong>
+          <strong v-else>{{ unavailable ? '暂无静态日程' : allItems.length ? '没有符合条件的日程' : '暂无待办事项' }}</strong>
+          <button v-if="selectedDate" class="ddl-empty-reset" @click="selectedDate = ''">清除日期筛选</button>
+          <a v-else-if="compact" :href="addLink">＋ 添加 DDL</a>
         </div>
       </div>
 
-      <div class="ddl-calendar-col">
+      <div v-if="!hasPresetCourse" class="ddl-calendar-col">
         <DdlCalendar
-          :items="attributeFilteredItems"
+          :items="attributeFilteredItems.filter(i => !hideExpired || i.timestamp >= nowMs)"
           :selected-date="selectedDate"
           :now-ms="nowMs"
           @select-date="onSelectDate"

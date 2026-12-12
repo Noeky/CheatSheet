@@ -1,22 +1,12 @@
 ---
+pageClass: course-page
+title: 课程中文名称
 courseCode: "04830050"
 course: 课程中文名称（例如：数据结构与算法）
 semester: 2026-fall
 ---
 
-# 课程中文名称
-
-> 本文件为课程模板，新建课程时请复制到 `docs/study/<课程编号>/index.md`（例如 `docs/study/04830050/index.md`）。
-
-## 课程基本信息
-
-- **课程编号**：`04830050`
-- **开课院系**：例如 信息科学技术学院 / 工学院
-- **参考教材**：《教材名称》（作者）
-
-## 教学班列表
-
-- [01班 · 某某老师](./classes/teacher-01)
+<CourseHeader />
 
 ## 学习资料与分享
 

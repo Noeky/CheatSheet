@@ -40,13 +40,18 @@ function normalizeCourseCode(raw) {
   return COURSE_CODE_RE.test(cleaned) ? cleaned : '';
 }
 
+function isValidBeijingDate(date, text) {
+  return Number.isFinite(date.getTime()) &&
+    new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10) === text.slice(0, 10);
+}
+
 function parseDueBeijing(rawDue) {
   const dueText = String(rawDue || '').trim();
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dueText);
   if (dateOnly) {
     const iso = `${dueText}T23:59:59+08:00`;
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return null;
+    if (!isValidBeijingDate(d, dueText)) return null;
     return { due: dueText, dueIso: d.toISOString(), timestamp: d.getTime() };
   }
 
@@ -56,7 +61,7 @@ function parseDueBeijing(rawDue) {
     const normalized = `${y}-${m}-${day} ${hh}:${mm}`;
     const iso = `${y}-${m}-${day}T${hh}:${mm}:00+08:00`;
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return null;
+    if (!isValidBeijingDate(d, dueText)) return null;
     return { due: normalized, dueIso: d.toISOString(), timestamp: d.getTime() };
   }
 
@@ -238,6 +243,9 @@ export default {
         return jsonResponse({ error: '该课程编号已存在' }, 409, corsHeaders);
       }
 
+      if (items.length >= MAX_ITEMS) {
+        return jsonResponse({ error: '课程数量已达上限，请联系管理员' }, 409, corsHeaders);
+      }
       const newCourse = {
         courseCode,
         course,
@@ -247,8 +255,7 @@ export default {
       };
 
       const nextItems = [...items, newCourse]
-        .sort((a, b) => String(a.courseCode).localeCompare(String(b.courseCode), 'en'))
-        .slice(0, MAX_ITEMS);
+        .sort((a, b) => String(a.courseCode).localeCompare(String(b.courseCode), 'en'));
 
       await env.CLASS_KV.put('courses', JSON.stringify(nextItems));
       return jsonResponse({ item: newCourse }, 201, corsHeaders);
@@ -318,6 +325,9 @@ export default {
         }
       }
 
+      if (isCourse && !courseCode && !rawCourse) {
+        return jsonResponse({ error: '请填写课程编号或名称' }, 400, corsHeaders);
+      }
       const course = isCourse ? rawCourse : '';
       const className = isCourse ? cleanText(body?.className, 30) : '';
       const teacher = isCourse ? cleanText(body?.teacher, 30) : '';
@@ -382,16 +392,13 @@ export default {
 
       const nextItems = [...items, newItem].sort((a, b) => a.timestamp - b.timestamp);
       if (nextItems.length > MAX_ITEMS) {
-        const now = Date.now();
-        const upcoming = nextItems.filter((i) => i.timestamp >= now);
-        const expired = nextItems.filter((i) => i.timestamp < now);
-        const trimmed = [...expired.slice(-(MAX_ITEMS - Math.min(upcoming.length, MAX_ITEMS))), ...upcoming].slice(
-          -MAX_ITEMS
-        );
-        await env.CLASS_KV.put('ddls', JSON.stringify(trimmed));
-      } else {
-        await env.CLASS_KV.put('ddls', JSON.stringify(nextItems));
+        const oldest = nextItems[0];
+        if (oldest === newItem || oldest.timestamp >= Date.now()) {
+          return jsonResponse({ error: '日程数量已达上限，请联系管理员' }, 409, corsHeaders);
+        }
+        nextItems.shift();
       }
+      await env.CLASS_KV.put('ddls', JSON.stringify(nextItems));
 
       return jsonResponse({ item: newItem }, 201, corsHeaders);
     }

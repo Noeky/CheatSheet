@@ -1,26 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-function loadSidebarFile(filename: string) {
-  try {
-    const filePath = path.resolve(__dirname, 'data', filename);
-    const raw = fs.readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-const studySidebar = loadSidebarFile('study-sidebar.json');
-const gallerySidebar = loadSidebarFile('gallery-sidebar.json');
-const sidebarConfig: Record<string, unknown> = {};
-if (studySidebar.length > 0) sidebarConfig['/study/'] = studySidebar;
-if (gallerySidebar.length > 0) sidebarConfig['/gallery/'] = gallerySidebar;
 
 export default defineConfig({
   lang: 'zh-CN',
@@ -28,31 +6,45 @@ export default defineConfig({
   description: '北京大学工学院2024级2班',
   base: '/CheatSheet/',
   srcExclude: ['**/_template/**', '**/_template.md'],
-  lastUpdated: true,
+  lastUpdated: false,
 
   head: [
-    ['meta', { name: 'theme-color', content: '#8c0000' }]
+    ['link', { rel: 'icon', href: '/CheatSheet/mark.svg' }],
+    ['meta', { name: 'theme-color', content: '#972c43' }]
   ],
 
   themeConfig: {
     siteTitle: '班级共享资料库',
     nav: [
       { text: '首页', link: '/' },
-      { text: '学习资料', link: '/study/' },
+      { text: '学习资料', link: '/study/', activeMatch: '^/study/' },
       { text: 'DDL', link: '/ddl' },
-      { text: '通知', link: '/notices/' },
+      { text: '通知', link: '/notices/', activeMatch: '^/notices/' },
       { text: '相册', link: '/gallery/' },
       { text: '意见建议', link: '/feedback/' }
     ],
 
-    sidebar: sidebarConfig,
+    sidebar: false,
+    aside: false,
+    outline: false,
+    logo: '/mark.svg',
 
     search: {
       provider: 'local',
       options: {
+        // The local index only sees Markdown, not the heading rendered by CourseHeader.
+        _render(source, env, md) {
+          const html = md.render(source, env);
+          const meta = env.frontmatter;
+          if (meta?.search === false) return '';
+          if (meta?.pageClass !== 'course-page') return html;
+          const title = [meta.course, meta.teacher, meta.className].filter(Boolean).join(' · ');
+          return '<h1>' + md.utils.escapeHtml(title) + ' <a href="#course-top"></a></h1>' +
+            md.utils.escapeHtml(String(meta.courseCode || '')) + html;
+        },
         translations: {
           button: {
-            buttonText: '搜索资料、课程、通知',
+            buttonText: '搜索全站',
             buttonAriaLabel: '搜索'
           },
           modal: {
@@ -72,25 +64,13 @@ export default defineConfig({
       { icon: 'github', link: 'https://github.com/Noeky/CheatSheet' }
     ],
 
-    docFooter: {
-      prev: '上一页',
-      next: '下一页'
-    },
-
-    outline: {
-      label: '页面导航'
-    },
-
-    lastUpdated: {
-      text: '更新于'
-    },
-
+    docFooter: { prev: false, next: false },
     returnToTopLabel: '回到顶部',
     sidebarMenuLabel: '菜单',
     darkModeSwitchLabel: '主题切换',
 
     footer: {
-      copyright: '北京大学工学院2024级2班'
+      copyright: '北京大学工学院 2024 级 2 班 <a href="/CheatSheet/rights.html">资料使用与版权说明</a>'
     }
   }
 });

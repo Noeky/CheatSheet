@@ -3,7 +3,7 @@
 > 北京大学工学院2024级2班
 
 - 🌐 **在线访问**：[https://noeky.github.io/CheatSheet/](https://noeky.github.io/CheatSheet/)
-- ⚡ **快速入口**：[上传学习资料](https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml) · [添加 DDL](https://noeky.github.io/CheatSheet/ddl?add=1) · [提意见建议](https://github.com/Noeky/CheatSheet/issues/new?template=feedback.yml)
+- ⚡ **快速入口**：[上传学习资料](https://noeky.github.io/CheatSheet/upload) · [添加 DDL](https://noeky.github.io/CheatSheet/ddl?add=1) · [提意见建议](https://github.com/Noeky/CheatSheet/issues/new?template=feedback.yml)
 
 | 板块 | 说明 | 网页入口 |
 | :--- | :--- | :--- |
@@ -23,3 +23,5 @@
 ---
 
 > 仓库维护者请查阅 [MAINTAINING.md](MAINTAINING.md)。
+
+投稿资料由原权利人保留权利。请参阅[资料使用与版权说明](docs/rights.md)。

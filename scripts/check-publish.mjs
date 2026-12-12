@@ -5,6 +5,8 @@ const ROOT_DIR = process.cwd();
 const DOCS_DIR = path.join(ROOT_DIR, 'docs');
 
 const FORBIDDEN_TOKENS = [
+  'test测试',
+  'class-test--test',
   '待补充',
   '（示例）',
   '示例课程',

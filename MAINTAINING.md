@@ -11,11 +11,17 @@
 1. 检查提交内容是否包含隐私信息（学号、手机号、身份证号、未打码截图）或侵权整本教材。
 2. 确认无误后，为该 Issue 添加 **`approved`** 标签。
 3. GitHub Action（`.github/workflows/ingest-submission.yml`）会自动：
-   - 解析 Issue 内容并生成/更新 `docs/study/<学期>/<课程>/` 下的 Markdown；
+   - 解析 Issue 内容并生成/更新 `docs/study/<courseCode>/` 下的 Markdown；
    - 运行 `npm run sync`、`npm run check:publish`、`npm run docs:build`；
    - 提交推送到 `main`，重新部署 VitePress 网站，并在 Issue 下回复在线链接后自动关闭 Issue。
 
 ---
+
+单独占一行的 Markdown 文件链接会在入库时转为附件卡片。文件仍由原站点托管，预览与下载权限由原站点决定。
+
+新课程与教学班页面使用 `<CourseHeader />`。同步脚本读取各页面的课程编号、教师和教学班，自动生成课程切换标签。无需另外维护教学班链接。网站投稿入口会复用已有课程资料和日程中的教师与班号，新增组合在审核入库或日程成功保存后可用。
+
+审核时请检查投稿人是否有权公开分享、署名和来源是否完整。遇到撤下申请时，分别核对站点、Issue 附件及网盘分享权限，参阅[资料使用与版权说明](docs/rights.md)。
 
 ## 2. 以课程编号（`courseCode`）为核心的解耦架构
 
@@ -90,7 +96,8 @@ teacher: 张老师
 
 ```bash
 npm install
-npm run sync           # 扫描 DDL、生成侧边栏与 README 汇总表
+npm test               # 在临时目录和内存 KV 中验证投稿、课程与 DDL
+npm run sync           # 扫描 DDL、生成课程索引与 README 汇总表
 npm run check:publish  # 检查正式页面是否残留占位符
 npm run docs:dev       # 本地预览站点
 npm run docs:build     # 构建生产静态页面

@@ -1,8 +1,13 @@
-# 💬 意见建议
+---
+pageClass: link-page
+---
 
-不用提交代码，点击下方链接即可直接提交：
+# 意见建议
 
-- 💡 [提意见 / 建议 / 求某门课资料](https://github.com/Noeky/CheatSheet/issues/new?template=feedback.yml)
-- 📚 [上传学习资料](https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml)
-- ➕ [添加 DDL](/ddl?add=1)
-- 📋 [查看大家已提交的反馈与进度](https://github.com/Noeky/CheatSheet/issues)
+通过 GitHub 提交资料需求、纠错或改进建议。留言公开可见，请勿填写个人隐私信息。
+
+- [提交意见或资料需求](https://github.com/Noeky/CheatSheet/issues/new?template=feedback.yml)
+- [查看反馈与处理进度](https://github.com/Noeky/CheatSheet/issues)
+- [上传学习资料](/upload)
+- [添加 DDL](/ddl?add=1)
+- [资料使用与版权说明](/rights)

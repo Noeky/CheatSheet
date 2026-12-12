@@ -4,3 +4,6 @@ docs/.vitepress/dist/
 docs/.vitepress/data/
 .DS_Store
 Thumbs.db
+
+.playwright-cli/
+output/playwright/

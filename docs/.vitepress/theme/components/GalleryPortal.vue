@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from './Icon.vue';
 import { computed } from 'vue';
 import albumConfig from '../../../gallery/albums.json';
 
@@ -52,7 +53,7 @@ const validAlbums = computed(() =>
           </div>
 
           <p v-if="album.location" class="gallery-meta-line">
-            📍 {{ album.location }}
+            {{ album.location }}
           </p>
           <p v-if="album.description" class="gallery-desc">
             {{ album.description }}
@@ -65,7 +66,7 @@ const validAlbums = computed(() =>
           </div>
 
           <p v-if="album.accessNote" class="gallery-access-note">
-            🔐 {{ album.accessNote }}
+            {{ album.accessNote }}
           </p>
         </div>
 
@@ -83,7 +84,8 @@ const validAlbums = computed(() =>
     </div>
 
     <div v-else class="gallery-empty">
-      <p class="gallery-empty-title">暂未收录相册</p>
+      <span class="symbol"><Icon name="image"/></span>
+      <strong>暂未收录相册</strong>
       <div class="gallery-empty-actions">
         <a
           class="gallery-btn"

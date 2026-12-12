@@ -140,7 +140,7 @@ const cells = computed<CalendarCell[]>(() => {
       inMonth: false,
       isToday: dateStr === todayStr.value,
       isSelected: dateStr === props.selectedDate,
-      info: dateMap.value.get(dateKeySafe(dateStr))
+      info: dateMap.value.get(dateStr)
     });
   }
 
@@ -157,7 +157,7 @@ const cells = computed<CalendarCell[]>(() => {
   }
 
   let nextDay = 1;
-  while (result.length < 42) {
+  while (result.length % 7) {
     const nextDate = new Date(Date.UTC(year, month + 1, nextDay));
     const dateStr = formatYmd(nextDate.getUTCFullYear(), nextDate.getUTCMonth(), nextDay);
     result.push({
@@ -174,11 +174,8 @@ const cells = computed<CalendarCell[]>(() => {
   return result;
 });
 
-function dateKeySafe(s: string) {
-  return s;
-}
-
 function prevMonth() {
+  emit('select-date', '');
   if (viewMonth.value === 0) {
     viewYear.value -= 1;
     viewMonth.value = 11;
@@ -188,6 +185,7 @@ function prevMonth() {
 }
 
 function nextMonth() {
+  emit('select-date', '');
   if (viewMonth.value === 11) {
     viewYear.value += 1;
     viewMonth.value = 0;
@@ -197,6 +195,7 @@ function nextMonth() {
 }
 
 function goToday() {
+  emit('select-date', '');
   const p = getBeijingParts(props.nowMs || Date.now());
   viewYear.value = p.year;
   viewMonth.value = p.month;
@@ -234,6 +233,8 @@ function handleCellClick(cell: CalendarCell) {
           'is-selected': cell.isSelected,
           'has-ddl': Boolean(cell.info)
         }"
+        :aria-label="cell.dateStr + (cell.info ? '，' + cell.info.tooltip : '')"
+        :aria-pressed="cell.isSelected"
         :title="cell.info ? cell.info.tooltip : cell.dateStr"
         @click="handleCellClick(cell)"
       >
@@ -250,16 +251,9 @@ function handleCellClick(cell: CalendarCell) {
       <div class="ddl-cal-legend">
         <span><i class="dot urgent" />临近</span>
         <span><i class="dot normal" />待办</span>
-        <span><i class="dot expired" />已过</span>
+        <span v-if="items.some(i => i.timestamp < nowMs)"><i class="dot expired" />已过</span>
       </div>
-      <button
-        v-if="selectedDate"
-        type="button"
-        class="ddl-cal-clear"
-        @click="emit('select-date', '')"
-      >
-        {{ selectedDate }} ×
-      </button>
+
     </div>
   </aside>
 </template>

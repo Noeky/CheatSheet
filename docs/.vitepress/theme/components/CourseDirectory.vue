@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useAdmin } from '../useAdmin';
+import Icon from './Icon.vue';
 import { withBase } from 'vitepress';
 import courseIndexData from '../../data/course-index.json';
 import ddlApiConfig from '../class-api.json';
@@ -29,12 +31,9 @@ interface CourseCard {
   department: string;
   link: string;
   repoDir: string;
-  hasStaticDocs: boolean;
   isLive: boolean;
   classes: { label: string; link: string }[];
 }
-
-const ADMIN_STORAGE_KEY = 'pku_class_admin_passcode';
 
 const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
   .trim()
@@ -43,6 +42,7 @@ const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
 const staticEntries = (courseIndexData?.items ?? []) as CourseIndexEntry[];
 const liveCourses = ref<LiveCourseEntry[]>([]);
 
+const unavailable = ref(false);
 const keyword = ref('');
 const showForm = ref(false);
 const submitting = ref(false);
@@ -56,30 +56,20 @@ const form = reactive({
   passcode: ''
 });
 
-const adminPasscode = ref('');
-const showAdminPrompt = ref(false);
-const adminInput = ref('');
-const adminError = ref('');
+const { adminPasscode, showAdminPrompt, adminInput, adminError, enableAdmin, exitAdmin } = useAdmin();
 const deletingCode = ref('');
 
 onMounted(async () => {
-  if (typeof window !== 'undefined') {
-    try {
-      adminPasscode.value = sessionStorage.getItem(ADMIN_STORAGE_KEY) || '';
-    } catch {
-      // ignore
-    }
-  }
   if (!apiBaseUrl) return;
   try {
-    const res = await fetch(`${apiBaseUrl}/api/courses`);
-    if (!res.ok) return;
+    const res = await fetch(`${apiBaseUrl}/api/courses`, { signal: AbortSignal.timeout(9000) });
+    if (!res.ok) throw new Error();
     const data = await res.json();
     if (Array.isArray(data?.items)) {
-      liveCourses.value = data.items;
+      liveCourses.value = [...data.items, ...liveCourses.value];
     }
   } catch {
-    // Keep static courses if API is unavailable
+    unavailable.value = true;
   }
 });
 
@@ -98,7 +88,6 @@ const courses = computed<CourseCard[]>(() => {
         department: entry.department || '',
         link: '',
         repoDir: '',
-        hasStaticDocs: true,
         isLive: false,
         classes: []
       };
@@ -138,7 +127,6 @@ const courses = computed<CourseCard[]>(() => {
       department: live.department || '',
       link: '',
       repoDir: '',
-      hasStaticDocs: false,
       isLive: true,
       classes: []
     });
@@ -158,19 +146,19 @@ const filteredCourses = computed(() => {
     (c) =>
       c.courseCode.toLowerCase().includes(q) ||
       c.course.toLowerCase().includes(q) ||
-      c.department.toLowerCase().includes(q)
+      c.department.toLowerCase().includes(q) ||
+      c.classes.some(cls => cls.label.toLowerCase().includes(q))
   );
 });
 
 function buildUploadUrl(card: CourseCard): string {
   const params = new URLSearchParams({
-    template: 'submit-material.yml',
     course: card.course
   });
   if (card.courseCode) {
     params.set('course_code', card.courseCode);
   }
-  return `https://github.com/Noeky/CheatSheet/issues/new?${params.toString()}`;
+  return withBase('/upload?' + params);
 }
 
 function buildAddDdlUrl(card: CourseCard): string {
@@ -184,37 +172,9 @@ function buildAddDdlUrl(card: CourseCard): string {
   return withBase(`/ddl?${params.toString()}`);
 }
 
-function enableAdmin() {
-  const code = adminInput.value.trim();
-  if (!code) return;
-  adminPasscode.value = code;
-  adminInput.value = '';
-  showAdminPrompt.value = false;
-  adminError.value = '';
-  if (typeof window !== 'undefined') {
-    try {
-      sessionStorage.setItem(ADMIN_STORAGE_KEY, code);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function exitAdmin() {
-  adminPasscode.value = '';
-  adminError.value = '';
-  if (typeof window !== 'undefined') {
-    try {
-      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-  }
-}
-
 async function deleteCourse(card: CourseCard) {
   if (!card.courseCode || !apiBaseUrl || !adminPasscode.value) return;
-  if (typeof window !== 'undefined' && !window.confirm(`确定删除课程「${card.course}（${card.courseCode}）」吗？`)) {
+  if (typeof window !== 'undefined' && !window.confirm(`仅移除在线登记，已发布的资料与 DDL 会保留。确定移除「${card.course}（${card.courseCode}）」吗？`)) {
     return;
   }
 
@@ -245,6 +205,11 @@ async function deleteCourse(card: CourseCard) {
   } finally {
     deletingCode.value = '';
   }
+}
+
+function closeMenu(event: FocusEvent) {
+  const menu = event.currentTarget as HTMLDetailsElement;
+  if (!menu.contains(event.relatedTarget as Node | null)) menu.open = false;
 }
 
 function toggleForm() {
@@ -303,6 +268,7 @@ async function handleSubmit() {
       liveCourses.value = [...liveCourses.value, data.item];
     }
 
+    keyword.value = '';
     form.courseCode = '';
     form.course = '';
     form.department = '';
@@ -320,18 +286,21 @@ async function handleSubmit() {
 <template>
   <div class="course-directory">
     <div class="course-toolbar">
+      <label class="search-wrap"><Icon name="search" />
       <input
         v-model="keyword"
         type="search"
         class="course-search"
-        placeholder="按课程编号、名称或开课院系筛选..."
-      />
+        aria-label="搜索课程" placeholder="课程、编号、院系或教师"
+      /></label>
 
+      <a class="solid" :href="withBase('/upload')"><Icon name="upload"/>上传资料</a>
       <button type="button" class="ddl-add-btn" @click="toggleForm">
         {{ showForm ? '收起' : '+ 添加课程' }}
       </button>
     </div>
 
+    <div v-if="unavailable" role="status" class="ddl-feedback error">在线课程暂时无法加载，以下仅显示已发布的课程。</div>
     <div v-if="formSuccess" class="ddl-feedback success">
       {{ formSuccess }}
     </div>
@@ -378,7 +347,7 @@ async function handleSubmit() {
           <input
             id="c-passcode"
             v-model="form.passcode"
-            type="password"
+            type="password" autocomplete="current-password"
             placeholder="输入班级口令"
             required
           />
@@ -417,7 +386,7 @@ async function handleSubmit() {
     <form v-if="showAdminPrompt && !adminPasscode" class="admin-bar" @submit.prevent="enableAdmin">
       <input
         v-model="adminInput"
-        type="password"
+        type="password" autocomplete="current-password"
         class="admin-input"
         placeholder="输入管理员口令以启用删除"
         required
@@ -432,68 +401,35 @@ async function handleSubmit() {
 
     <div v-if="filteredCourses.length > 0" class="course-grid">
       <article v-for="card in filteredCourses" :key="card.key" class="course-card">
-        <div class="course-card-top">
-          <div class="course-card-head">
-            <span v-if="card.courseCode" class="course-code-badge">{{ card.courseCode }}</span>
-            <span v-if="card.department" class="course-dept-tag">{{ card.department }}</span>
-          </div>
-
-          <div class="course-card-title">
-            <a v-if="card.link" :href="withBase(card.link)">{{ card.course }}</a>
-            <span v-else>{{ card.course }}</span>
-          </div>
-
-          <div v-if="card.classes.length > 0" class="course-class-pills">
-            <a
-              v-for="cls in card.classes"
-              :key="cls.link"
-              class="course-class-pill"
-              :href="withBase(cls.link)"
-            >
-              {{ cls.label }}
-            </a>
+        <span class="symbol"><Icon name="book"/></span>
+        <div class="course-copy">
+          <a v-if="card.link" :href="withBase(card.link)" class="course-name">{{ card.course }}</a>
+          <strong v-else class="course-name">{{ card.course }}</strong>
+          <div class="course-info">{{ [card.courseCode, card.department, !card.link && '暂无资料'].filter(Boolean).join('　·　') }}</div>
+          <div v-if="card.classes.length" class="class-links">
+            <a v-for="cls in card.classes" :key="cls.link" :href="withBase(cls.link)">{{ cls.label }} ›</a>
           </div>
         </div>
-
-        <div class="course-card-actions">
-          <a v-if="card.link" class="course-action primary" :href="withBase(card.link)">
-            查看资料 →
+        <div class="course-actions">
+          <a class="solid" :href="card.link ? withBase(card.link) : buildUploadUrl(card)">
+            {{ card.link ? '查看资料' : '上传资料' }} <Icon name="arrow"/>
           </a>
-          <a
-            class="course-action"
-            :href="buildUploadUrl(card)"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            上传资料
-          </a>
-          <a class="course-action" :href="buildAddDdlUrl(card)">
-            添加 DDL
-          </a>
-          <a
-            v-if="adminPasscode && card.hasStaticDocs && card.repoDir"
-            class="admin-manage-link"
-            :href="`https://github.com/Noeky/CheatSheet/tree/main/${card.repoDir}`"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            管理资料 ↗
-          </a>
-          <button
-            v-if="adminPasscode && card.isLive"
-            type="button"
-            class="admin-delete-btn"
-            :disabled="deletingCode === card.courseCode"
-            @click="deleteCourse(card)"
-          >
-            {{ deletingCode === card.courseCode ? '删除中' : '删除' }}
-          </button>
+          <details @keydown.esc="($event.currentTarget as HTMLDetailsElement).open = false" @focusout="closeMenu">
+            <summary :aria-label="card.course + '的更多操作'">•••</summary>
+            <div class="menu" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
+              <a v-if="card.link" :href="buildUploadUrl(card)">上传资料</a>
+              <a :href="buildAddDdlUrl(card)">添加 DDL</a>
+              <a v-if="adminPasscode && card.repoDir" :href="'https://github.com/Noeky/CheatSheet/tree/main/'+card.repoDir" target="_blank" rel="noopener">管理资料 ↗</a>
+              <button v-if="adminPasscode && card.isLive" class="admin-delete-btn" :disabled="!!deletingCode" @click="deleteCourse(card)">移除在线登记</button>
+            </div>
+          </details>
         </div>
       </article>
     </div>
 
     <div v-else class="ddl-empty">
-      <p>暂未添加课程，点击上方「+ 添加课程」登记课程编号。</p>
+      <p v-if="keyword">没有匹配的课程。<button class="ddl-empty-reset" @click="keyword = ''">清除搜索</button></p>
+      <p v-else>暂无课程，可在上方添加。</p>
     </div>
   </div>
 </template>
