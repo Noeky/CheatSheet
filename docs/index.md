@@ -39,9 +39,11 @@ features:
 ---
 
 <div class="ddl-home-section">
-  <div class="ddl-home-header">
-    <h2>📅 近期 DDL</h2>
-    <a href="./ddl">查看全部 →</a>
+  <div class="ddl-home-inner">
+    <div class="ddl-home-header">
+      <h2>📅 近期 DDL</h2>
+      <a class="ddl-home-more" href="./ddl">查看全部 →</a>
+    </div>
+    <DdlDashboard :compact="true" />
   </div>
-  <DdlDashboard :compact="true" />
 </div>

@@ -449,8 +449,8 @@ function buildCourseSidebarGroup(courseDir, urlPrefix, defaultCode) {
       try {
         const { data } = readMarkdownFrontmatter(classPath);
         const parts = [];
-        if (data?.className) parts.push(String(data.className));
         if (data?.teacher) parts.push(String(data.teacher));
+        if (data?.className) parts.push(String(data.className));
         if (parts.length > 0) {
           label = parts.join(' · ');
         } else if (data?.title) {
@@ -634,7 +634,7 @@ function formatCategoryOrCourse(item) {
     const title = item.courseCode && item.course
       ? `[${item.courseCode}] ${item.course}`
       : (item.course || item.courseCode);
-    return [title, item.className, item.teacher].filter(Boolean).join(' · ');
+    return [title, item.teacher, item.className].filter(Boolean).join(' · ');
   }
   return item.category || '其他';
 }

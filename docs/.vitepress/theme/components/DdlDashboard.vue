@@ -4,6 +4,7 @@ import { withBase } from 'vitepress';
 import ddlData from '../../data/ddls.json';
 import courseIndexData from '../../data/course-index.json';
 import ddlApiConfig from '../class-api.json';
+import DdlCalendar from './DdlCalendar.vue';
 
 interface DdlItem {
   id?: string;
@@ -71,6 +72,7 @@ const typeOptions = ['大作业', '考试', '平时作业', '实验', '报名', 
 
 const hasPresetCourse = computed(() => Boolean(props.courseFilter || props.courseCodeFilter));
 
+const selectedDate = ref<string>('');
 const showForm = ref(false);
 const submitting = ref(false);
 const formError = ref('');
@@ -84,8 +86,8 @@ const form = reactive({
   dueTime: '23:59',
   courseCode: props.courseCodeFilter ? props.courseCodeFilter.toUpperCase() : '',
   course: props.courseFilter || '',
-  className: '',
   teacher: '',
+  className: '',
   location: '',
   note: '',
   passcode: ''
@@ -214,14 +216,14 @@ function resolveCourseLink(item: DdlItem): string {
   );
   if (exact) return exact.link;
 
-  if (cls) {
-    const byClass = candidates.find((entry) => entry.className === cls);
-    if (byClass) return byClass.link;
-  }
-
   if (t) {
     const byTeacher = candidates.find((entry) => entry.teacher === t);
     if (byTeacher) return byTeacher.link;
+  }
+
+  if (cls) {
+    const byClass = candidates.find((entry) => entry.className === cls);
+    if (byClass) return byClass.link;
   }
 
   const courseRoot = candidates.find((entry) => !entry.className && !entry.teacher);
@@ -300,7 +302,7 @@ const courseOptions = computed(() => {
 });
 
 function classLabel(item: DdlItem): string {
-  return [item.className, item.teacher].filter(Boolean).join(' · ');
+  return [item.teacher, item.className].filter(Boolean).join(' · ');
 }
 
 const classOptions = computed(() => {
@@ -339,11 +341,8 @@ const availableTypes = computed(() => {
 
 function badgeLabel(item: DdlItem): string {
   if (item.course || item.courseCode) {
-    const head =
-      item.courseCode && item.course
-        ? `[${item.courseCode}] ${item.course}`
-        : item.course || item.courseCode || '';
-    return [head, item.className, item.teacher].filter(Boolean).join(' · ');
+    const head = item.course || item.courseCode || '';
+    return [head, item.teacher, item.className].filter(Boolean).join(' · ');
   }
   return item.category || '其他';
 }
@@ -389,12 +388,19 @@ function matchesPresetCourse(item: DdlItem): boolean {
   return false;
 }
 
-const filteredItems = computed(() => {
-  const list = allItems.value.filter((item) => {
-    const expired = item.timestamp < nowMs.value;
-    if ((props.compact || hideExpired.value) && expired) return false;
+function itemDueDate(item: DdlItem): string {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(item.due || '').trim());
+  return m ? m[1] : '';
+}
+
+const attributeFilteredItems = computed(() =>
+  allItems.value.filter((item) => {
     if (hasPresetCourse.value && !matchesPresetCourse(item)) return false;
-    if (!hasPresetCourse.value && selectedCategory.value !== 'all' && normalizeCategory(item) !== selectedCategory.value) {
+    if (
+      !hasPresetCourse.value &&
+      selectedCategory.value !== 'all' &&
+      normalizeCategory(item) !== selectedCategory.value
+    ) {
       return false;
     }
     if (!hasPresetCourse.value && selectedCourse.value !== 'all' && item.course !== selectedCourse.value) {
@@ -403,10 +409,25 @@ const filteredItems = computed(() => {
     if (selectedClass.value !== 'all' && classLabel(item) !== selectedClass.value) return false;
     if (selectedType.value !== 'all' && item.type !== selectedType.value) return false;
     return true;
+  })
+);
+
+const filteredItems = computed(() => {
+  const list = attributeFilteredItems.value.filter((item) => {
+    if (selectedDate.value) {
+      return itemDueDate(item) === selectedDate.value;
+    }
+    const expired = item.timestamp < nowMs.value;
+    if ((props.compact || hideExpired.value) && expired) return false;
+    return true;
   });
 
-  return props.compact ? list.slice(0, 6) : list;
+  return props.compact && !selectedDate.value ? list.slice(0, 6) : list;
 });
+
+function onSelectDate(dateStr: string) {
+  selectedDate.value = dateStr;
+}
 
 function toggleForm() {
   showForm.value = !showForm.value;
@@ -466,8 +487,8 @@ async function handleSubmit() {
         due,
         courseCode,
         course,
-        className: isCourse ? form.className.trim() : '',
         teacher: isCourse ? form.teacher.trim() : '',
+        className: isCourse ? form.className.trim() : '',
         location: form.location.trim(),
         note: form.note.trim(),
         passcode: form.passcode
@@ -526,9 +547,9 @@ async function handleSubmit() {
         v-if="classOptions.length > 0 && (selectedCategory === 'all' || selectedCategory === '课程')"
         class="ddl-filter-group"
       >
-        <label for="ddl-class">教学班</label>
+        <label for="ddl-class">教师 / 教学班</label>
         <select id="ddl-class" v-model="selectedClass" class="ddl-select">
-          <option value="all">全部教学班</option>
+          <option value="all">全部教师/教学班</option>
           <option v-for="cls in classOptions" :key="cls" :value="cls">{{ cls }}</option>
         </select>
       </div>
@@ -543,7 +564,7 @@ async function handleSubmit() {
 
       <div class="ddl-toolbar-right">
         <label class="ddl-toggle">
-          <input v-model="hideExpired" type="checkbox" />
+          <input v-model="hideExpired" type="checkbox" :disabled="Boolean(selectedDate)" />
           <span>隐藏已过期</span>
         </label>
 
@@ -628,13 +649,13 @@ async function handleSubmit() {
           </div>
 
           <div class="ddl-field">
-            <label for="f-class">教学班（选填）</label>
-            <input id="f-class" v-model="form.className" type="text" maxlength="30" placeholder="例如：01班" />
+            <label for="f-teacher">任课教师（选填）</label>
+            <input id="f-teacher" v-model="form.teacher" type="text" maxlength="30" placeholder="例如：张老师" />
           </div>
 
           <div class="ddl-field">
-            <label for="f-teacher">任课教师（选填）</label>
-            <input id="f-teacher" v-model="form.teacher" type="text" maxlength="30" placeholder="例如：张老师" />
+            <label for="f-class">教学班（选填）</label>
+            <input id="f-class" v-model="form.className" type="text" maxlength="30" placeholder="例如：01班" />
           </div>
         </template>
 
@@ -665,54 +686,81 @@ async function handleSubmit() {
       </div>
     </form>
 
-    <div v-if="!compact" class="ddl-summary-bar">
-      <span>共显示 {{ filteredItems.length }} 项（总计 {{ allItems.length }} 项）</span>
-    </div>
-
-    <div v-if="filteredItems.length > 0" class="ddl-list">
-      <div
-        v-for="(item, idx) in filteredItems"
-        :key="item.id || `${item.category}-${item.courseCode}-${item.course}-${item.title}-${item.due}-${idx}`"
-        class="ddl-card"
-        :class="{ 'is-expired': getCountdownInfo(item).expired }"
-      >
-        <div class="ddl-card-main">
-          <div class="ddl-card-header">
-            <span class="ddl-course-tag">{{ badgeLabel(item) }}</span>
-            <span class="ddl-type-tag">{{ item.type }}</span>
-          </div>
-          <a
-            v-if="resolveCourseLink(item)"
-            class="ddl-title"
-            :href="withBase(resolveCourseLink(item))"
+    <div class="ddl-layout">
+      <div class="ddl-main">
+        <div v-if="!compact || selectedDate" class="ddl-summary-bar">
+          <span v-if="!compact">共显示 {{ filteredItems.length }} 项（总计 {{ allItems.length }} 项）</span>
+          <span v-else>已按日历筛选</span>
+          <button
+            v-if="selectedDate"
+            type="button"
+            class="ddl-date-chip"
+            @click="selectedDate = ''"
           >
-            {{ item.title }}
-          </a>
-          <span v-else class="ddl-title ddl-title-static">{{ item.title }}</span>
-          <div v-if="item.location || item.note || resolveCourseLink(item)" class="ddl-meta">
-            <span v-if="item.location">📍 {{ item.location }}</span>
-            <span v-if="item.note">📝 {{ item.note }}</span>
-            <a
-              v-if="resolveCourseLink(item)"
-              class="ddl-course-link"
-              :href="withBase(resolveCourseLink(item))"
-            >
-              课程资料 →
-            </a>
+            📅 {{ selectedDate }} ×
+          </button>
+        </div>
+
+        <div v-if="filteredItems.length > 0" class="ddl-list">
+          <div
+            v-for="(item, idx) in filteredItems"
+            :key="item.id || `${item.category}-${item.courseCode}-${item.course}-${item.title}-${item.due}-${idx}`"
+            class="ddl-card"
+            :class="[`level-${getCountdownInfo(item).level}`, { 'is-expired': getCountdownInfo(item).expired }]"
+          >
+            <div class="ddl-card-top">
+              <div class="ddl-card-title-wrap">
+                <a
+                  v-if="resolveCourseLink(item)"
+                  class="ddl-title"
+                  :href="withBase(resolveCourseLink(item))"
+                >
+                  {{ item.title }}
+                </a>
+                <span v-else class="ddl-title ddl-title-static">{{ item.title }}</span>
+              </div>
+
+              <div class="ddl-card-right">
+                <span class="ddl-badge" :class="getCountdownInfo(item).level">
+                  {{ getCountdownInfo(item).text }}
+                </span>
+                <span class="ddl-due-text">{{ item.due }}</span>
+              </div>
+            </div>
+
+            <div class="ddl-card-bottom">
+              <span class="ddl-course-tag">{{ badgeLabel(item) }}</span>
+              <span class="ddl-type-tag">{{ item.type }}</span>
+              <span v-if="item.location" class="ddl-meta-chip">📍 {{ item.location }}</span>
+              <span v-if="item.note" class="ddl-meta-chip">📝 {{ item.note }}</span>
+              <a
+                v-if="resolveCourseLink(item)"
+                class="ddl-course-link"
+                :href="withBase(resolveCourseLink(item))"
+              >
+                课程资料 →
+              </a>
+            </div>
           </div>
         </div>
 
-        <div class="ddl-card-side">
-          <span class="ddl-badge" :class="getCountdownInfo(item).level">
-            {{ getCountdownInfo(item).text }}
-          </span>
-          <span class="ddl-due-text">{{ item.due }}</span>
+        <div v-else class="ddl-empty">
+          <p v-if="selectedDate">
+            {{ selectedDate }} 暂无 DDL。
+            <button type="button" class="ddl-empty-reset" @click="selectedDate = ''">查看全部</button>
+          </p>
+          <p v-else>当前暂无 DDL。</p>
         </div>
       </div>
-    </div>
 
-    <div v-else class="ddl-empty">
-      <p>当前暂无 DDL。</p>
+      <div class="ddl-calendar-col">
+        <DdlCalendar
+          :items="attributeFilteredItems"
+          :selected-date="selectedDate"
+          :now-ms="nowMs"
+          @select-date="onSelectDate"
+        />
+      </div>
     </div>
   </div>
 </template>

@@ -16,6 +16,7 @@ const KNOWN_LABELS = {
   course_slug: '课程目录名（英文或拼音，选填）',
   class_name: '教学班（选填，公共资料可留空）',
   teacher: '任课教师（选填，公共资料可留空）',
+  signature: '署名（选填，留空则匿名展示）',
   materials: '学习资料（可直接拖拽文件上传，或粘贴北大网盘链接与笔记）',
   ddl_title: 'DDL 事项名称（无 DDL 可留空）',
   ddl_type: 'DDL 类型',
@@ -233,10 +234,14 @@ function ensureClassLinkInCourseIndex(indexPath, classSlug, classLabel) {
   fs.writeFileSync(indexPath, matter.stringify(nextContent, parsed.data), 'utf8');
 }
 
-function formatMaterialEntry({ author, issueNumber, materials }) {
+function formatMaterialEntry({ signature, materials }) {
   const dateStr = getBeijingDateString();
+  const cleanSig = String(signature || '').replace(/\r?\n/g, ' ').trim();
+  const heading = cleanSig
+    ? `### ${dateStr} · 由 ${cleanSig} 分享`
+    : `### ${dateStr} · 匿名分享`;
   return [
-    `### ${dateStr} · 由 @${author} 投稿（#${issueNumber}）`,
+    heading,
     '',
     materials.trim()
   ].join('\n');
@@ -295,6 +300,7 @@ function main() {
 
   let className = String(fields.class_name || '').trim();
   const teacher = String(fields.teacher || '').trim();
+  const signature = String(fields.signature || '').trim();
   const isClassScoped = Boolean(className || teacher || hasDdl);
   if (isClassScoped && !className && !teacher) {
     className = '公共/统一要求';
@@ -309,7 +315,7 @@ function main() {
 
   if (isClassScoped) {
     const { classSlug, classPath } = resolveClassFile({ courseDir, className, teacher });
-    const classLabel = [className, teacher].filter(Boolean).join(' · ') || '教学班';
+    const classLabel = [teacher, className].filter(Boolean).join(' · ') || '教学班';
 
     let parsed;
     if (fs.existsSync(classPath)) {
@@ -373,8 +379,7 @@ function main() {
     let nextBody = parsed.content;
     if (materials) {
       const block = formatMaterialEntry({
-        author: issue.author,
-        issueNumber: issue.number,
+        signature,
         materials
       });
       nextBody = appendUnderHeading(nextBody, '## 本班资料与笔记', block);
@@ -388,8 +393,7 @@ function main() {
   } else {
     const parsed = matter(fs.readFileSync(indexPath, 'utf8'));
     const block = formatMaterialEntry({
-      author: issue.author,
-      issueNumber: issue.number,
+      signature,
       materials
     });
     const nextBody = appendUnderHeading(parsed.content, '## 学习资料与分享', block);

@@ -9,7 +9,7 @@ body:
         ### 免 PR 上传学习资料说明
         - 请填写教务系统中的 **课程编号**（同一门课不同老师也共用同一课程编号，用于唯一归档课程）。
         - 可以直接在下方「学习资料」输入框**拖拽上传 PDF / PPT / 笔记 / 压缩包**，也可以粘贴**北大网盘链接**或文字笔记。
-        - 维护同学核对无隐私/版权问题并添加 `approved` 标签后，系统会自动建好课程页面并重新发布网站。
+        - 可自主选择是否填写「署名」，留空则页面上按匿名展示、不显示个人账号。
 
   - type: input
     id: course_code
@@ -38,18 +38,25 @@ body:
       value: "2026-fall"
 
   - type: input
-    id: class_name
-    attributes:
-      label: 教学班（选填，公共资料可留空）
-      description: 如果提交的是某个教学班专属的资料，请填写班号
-      placeholder: 例如：01班
-
-  - type: input
     id: teacher
     attributes:
       label: 任课教师（选填，公共资料可留空）
-      description: 配合教学班填写，方便同班同学区分不同老师的资料
+      description: 建议填写任课教师姓名，方便同班同学区分不同老师的资料
       placeholder: 例如：张老师
+
+  - type: input
+    id: class_name
+    attributes:
+      label: 教学班（选填，公共资料可留空）
+      description: 如同一位老师开了多个班，可补充班号
+      placeholder: 例如：01班
+
+  - type: input
+    id: signature
+    attributes:
+      label: 署名（选填，留空则匿名展示）
+      description: 想留名字或昵称可填写；不想留署名直接留空，网站页面将不展示个人账号
+      placeholder: 例如：某某同学 / 留空则匿名
 
   - type: textarea
     id: materials

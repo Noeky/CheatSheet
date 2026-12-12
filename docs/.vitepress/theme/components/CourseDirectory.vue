@@ -86,7 +86,7 @@ const courses = computed<CourseCard[]>(() => {
     if (!entry.className && !entry.teacher) {
       card.link = entry.link;
     } else {
-      const label = [entry.className, entry.teacher].filter(Boolean).join(' · ');
+      const label = [entry.teacher, entry.className].filter(Boolean).join(' · ');
       if (label && !card.classes.some((c) => c.link === entry.link)) {
         card.classes.push({ label, link: entry.link });
       }
@@ -231,7 +231,7 @@ async function handleSubmit() {
         v-model="keyword"
         type="search"
         class="course-search"
-        placeholder="按课程编号或名称筛选..."
+        placeholder="按课程编号、名称或开课院系筛选..."
       />
 
       <button type="button" class="ddl-add-btn" @click="toggleForm">
@@ -305,25 +305,27 @@ async function handleSubmit() {
 
     <div v-if="filteredCourses.length > 0" class="course-grid">
       <article v-for="card in filteredCourses" :key="card.key" class="course-card">
-        <div class="course-card-head">
-          <span v-if="card.courseCode" class="course-code-badge">{{ card.courseCode }}</span>
-          <span v-if="card.department" class="course-dept-tag">{{ card.department }}</span>
-        </div>
+        <div class="course-card-top">
+          <div class="course-card-head">
+            <span v-if="card.courseCode" class="course-code-badge">{{ card.courseCode }}</span>
+            <span v-if="card.department" class="course-dept-tag">{{ card.department }}</span>
+          </div>
 
-        <h3 class="course-card-title">
-          <a v-if="card.link" :href="withBase(card.link)">{{ card.course }}</a>
-          <span v-else>{{ card.course }}</span>
-        </h3>
+          <div class="course-card-title">
+            <a v-if="card.link" :href="withBase(card.link)">{{ card.course }}</a>
+            <span v-else>{{ card.course }}</span>
+          </div>
 
-        <div v-if="card.classes.length > 0" class="course-class-pills">
-          <a
-            v-for="cls in card.classes"
-            :key="cls.link"
-            class="course-class-pill"
-            :href="withBase(cls.link)"
-          >
-            {{ cls.label }}
-          </a>
+          <div v-if="card.classes.length > 0" class="course-class-pills">
+            <a
+              v-for="cls in card.classes"
+              :key="cls.link"
+              class="course-class-pill"
+              :href="withBase(cls.link)"
+            >
+              {{ cls.label }}
+            </a>
+          </div>
         </div>
 
         <div class="course-card-actions">
