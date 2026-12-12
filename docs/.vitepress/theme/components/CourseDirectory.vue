@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { withBase } from 'vitepress';
 import courseIndexData from '../../data/course-index.json';
-import ddlApiConfig from '../ddl-api.json';
+import ddlApiConfig from '../class-api.json';
 
 interface CourseIndexEntry {
   courseCode: string;

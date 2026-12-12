@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import ddlData from '../../data/ddls.json';
 import courseIndexData from '../../data/course-index.json';
-import ddlApiConfig from '../ddl-api.json';
+import ddlApiConfig from '../class-api.json';
 
 interface DdlItem {
   id?: string;

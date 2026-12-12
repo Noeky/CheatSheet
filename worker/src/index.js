@@ -1,7 +1,8 @@
 const ALLOWED_CATEGORIES = new Set(['课程', '班级事务', '学业/教务', '活动报名', '其他']);
 const ALLOWED_TYPES = new Set(['大作业', '考试', '平时作业', '实验', '报名', '填报', '事务', '其他']);
 const MAX_ITEMS = 500;
-const RATE_LIMIT_MAX = 15;
+const RATE_LIMIT_MAX = 120;
+const AUTH_FAIL_LIMIT_MAX = 10;
 const COURSE_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/;
 
 function getCorsHeaders(request, env) {
@@ -96,17 +97,69 @@ function cleanText(val, maxLen) {
     .slice(0, maxLen);
 }
 
-function verifyWritePasscode(inputPasscode, env, corsHeaders) {
+async function timingSafeEqualStr(a, b) {
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(String(a || ''))),
+    crypto.subtle.digest('SHA-256', enc.encode(String(b || '')))
+  ]);
+  const bytesA = new Uint8Array(hashA);
+  const bytesB = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i += 1) {
+    diff |= bytesA[i] ^ bytesB[i];
+  }
+  return diff === 0;
+}
+
+function getAuthFailKey(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000));
+  return `rl_auth:${ip}:${hourBucket}`;
+}
+
+async function isAuthBlocked(request, env) {
+  const count = Number((await env.CLASS_KV.get(getAuthFailKey(request))) || '0');
+  return count >= AUTH_FAIL_LIMIT_MAX;
+}
+
+async function recordAuthFailure(request, env) {
+  const key = getAuthFailKey(request);
+  const count = Number((await env.CLASS_KV.get(key)) || '0');
+  await env.CLASS_KV.put(key, String(count + 1), { expirationTtl: 3600 });
+}
+
+async function verifyWritePasscode(request, inputPasscode, env, corsHeaders) {
   const classPasscode = String(env.CLASS_PASSCODE || '');
   const adminPasscode = String(env.ADMIN_PASSCODE || '');
   if (!classPasscode && !adminPasscode) {
     return jsonResponse({ error: '服务端尚未配置班级口令' }, 503, corsHeaders);
   }
-  const ok =
-    (classPasscode && inputPasscode === classPasscode) ||
-    (adminPasscode && inputPasscode === adminPasscode);
-  if (!ok) {
+  if (await isAuthBlocked(request, env)) {
+    return jsonResponse({ error: '口令错误次数过多，请 1 小时后再试' }, 429, corsHeaders);
+  }
+  const [matchClass, matchAdmin] = await Promise.all([
+    classPasscode ? timingSafeEqualStr(inputPasscode, classPasscode) : Promise.resolve(false),
+    adminPasscode ? timingSafeEqualStr(inputPasscode, adminPasscode) : Promise.resolve(false)
+  ]);
+  if (!matchClass && !matchAdmin) {
+    await recordAuthFailure(request, env);
     return jsonResponse({ error: '班级口令不正确' }, 403, corsHeaders);
+  }
+  return null;
+}
+
+async function verifyAdminPasscode(request, inputPasscode, env, corsHeaders) {
+  const adminPasscode = String(env.ADMIN_PASSCODE || '');
+  if (!adminPasscode) {
+    return jsonResponse({ error: '服务端尚未配置管理员口令' }, 503, corsHeaders);
+  }
+  if (await isAuthBlocked(request, env)) {
+    return jsonResponse({ error: '口令错误次数过多，请 1 小时后再试' }, 429, corsHeaders);
+  }
+  if (!(await timingSafeEqualStr(inputPasscode, adminPasscode))) {
+    await recordAuthFailure(request, env);
+    return jsonResponse({ error: '管理员口令不正确' }, 403, corsHeaders);
   }
   return null;
 }
@@ -115,11 +168,11 @@ async function checkRateLimit(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000));
   const key = `rl:${ip}:${hourBucket}`;
-  const current = Number((await env.DDL_KV.get(key)) || '0');
+  const current = Number((await env.CLASS_KV.get(key)) || '0');
   if (current >= RATE_LIMIT_MAX) {
     return false;
   }
-  await env.DDL_KV.put(key, String(current + 1), { expirationTtl: 3600 });
+  await env.CLASS_KV.put(key, String(current + 1), { expirationTtl: 3600 });
   return true;
 }
 
@@ -131,15 +184,15 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    if (!env.DDL_KV) {
-      return jsonResponse({ error: '服务端未绑定 DDL_KV 存储' }, 500, corsHeaders);
+    if (!env.CLASS_KV) {
+      return jsonResponse({ error: '服务端未绑定 CLASS_KV 存储' }, 500, corsHeaders);
     }
 
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
     if (request.method === 'GET' && pathname === '/api/courses') {
-      const items = (await env.DDL_KV.get('courses', 'json')) || [];
+      const items = (await env.CLASS_KV.get('courses', 'json')) || [];
       return jsonResponse({ items }, 200, corsHeaders);
     }
 
@@ -151,7 +204,7 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = verifyWritePasscode(String(body?.passcode || ''), env, corsHeaders);
+      const authError = await verifyWritePasscode(request, String(body?.passcode || ''), env, corsHeaders);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);
@@ -180,7 +233,7 @@ export default {
         return jsonResponse({ error: violation }, 400, corsHeaders);
       }
 
-      const items = (await env.DDL_KV.get('courses', 'json')) || [];
+      const items = (await env.CLASS_KV.get('courses', 'json')) || [];
       if (items.some((item) => String(item.courseCode || '').toUpperCase() === courseCode)) {
         return jsonResponse({ error: '该课程编号已存在' }, 409, corsHeaders);
       }
@@ -197,38 +250,32 @@ export default {
         .sort((a, b) => String(a.courseCode).localeCompare(String(b.courseCode), 'en'))
         .slice(0, MAX_ITEMS);
 
-      await env.DDL_KV.put('courses', JSON.stringify(nextItems));
+      await env.CLASS_KV.put('courses', JSON.stringify(nextItems));
       return jsonResponse({ item: newCourse }, 201, corsHeaders);
     }
 
     if (request.method === 'DELETE' && pathname.startsWith('/api/courses/')) {
-      const adminPasscode = String(env.ADMIN_PASSCODE || '');
-      if (!adminPasscode) {
-        return jsonResponse({ error: '服务端尚未配置管理员口令' }, 503, corsHeaders);
-      }
-
       const headerPasscode = request.headers.get('X-Admin-Passcode') || '';
-      if (headerPasscode !== adminPasscode) {
-        return jsonResponse({ error: '管理员口令不正确' }, 403, corsHeaders);
-      }
+      const adminError = await verifyAdminPasscode(request, headerPasscode, env, corsHeaders);
+      if (adminError) return adminError;
 
       const targetCode = normalizeCourseCode(decodeURIComponent(pathname.slice('/api/courses/'.length)));
       if (!targetCode) {
         return jsonResponse({ error: '课程编号格式无效' }, 400, corsHeaders);
       }
 
-      const items = (await env.DDL_KV.get('courses', 'json')) || [];
+      const items = (await env.CLASS_KV.get('courses', 'json')) || [];
       const nextItems = items.filter((item) => String(item.courseCode || '').toUpperCase() !== targetCode);
       if (nextItems.length === items.length) {
         return jsonResponse({ error: '未找到对应课程编号' }, 404, corsHeaders);
       }
 
-      await env.DDL_KV.put('courses', JSON.stringify(nextItems));
+      await env.CLASS_KV.put('courses', JSON.stringify(nextItems));
       return jsonResponse({ deletedCourseCode: targetCode }, 200, corsHeaders);
     }
 
     if (request.method === 'GET' && pathname === '/api/ddls') {
-      const items = (await env.DDL_KV.get('ddls', 'json')) || [];
+      const items = (await env.CLASS_KV.get('ddls', 'json')) || [];
       return jsonResponse({ items }, 200, corsHeaders);
     }
 
@@ -240,7 +287,7 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = verifyWritePasscode(String(body?.passcode || ''), env, corsHeaders);
+      const authError = await verifyWritePasscode(request, String(body?.passcode || ''), env, corsHeaders);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);
@@ -297,7 +344,7 @@ export default {
         return jsonResponse({ error: violation }, 400, corsHeaders);
       }
 
-      const items = (await env.DDL_KV.get('ddls', 'json')) || [];
+      const items = (await env.CLASS_KV.get('ddls', 'json')) || [];
       const dup = items.some(
         (item) =>
           (item.category || (item.course || item.courseCode ? '课程' : '班级事务')) === category &&
@@ -341,37 +388,31 @@ export default {
         const trimmed = [...expired.slice(-(MAX_ITEMS - Math.min(upcoming.length, MAX_ITEMS))), ...upcoming].slice(
           -MAX_ITEMS
         );
-        await env.DDL_KV.put('ddls', JSON.stringify(trimmed));
+        await env.CLASS_KV.put('ddls', JSON.stringify(trimmed));
       } else {
-        await env.DDL_KV.put('ddls', JSON.stringify(nextItems));
+        await env.CLASS_KV.put('ddls', JSON.stringify(nextItems));
       }
 
       return jsonResponse({ item: newItem }, 201, corsHeaders);
     }
 
     if (request.method === 'DELETE' && pathname.startsWith('/api/ddls/')) {
-      const adminPasscode = String(env.ADMIN_PASSCODE || '');
-      if (!adminPasscode) {
-        return jsonResponse({ error: '服务端尚未配置管理员口令' }, 503, corsHeaders);
-      }
-
       const headerPasscode = request.headers.get('X-Admin-Passcode') || '';
-      if (headerPasscode !== adminPasscode) {
-        return jsonResponse({ error: '管理员口令不正确' }, 403, corsHeaders);
-      }
+      const adminError = await verifyAdminPasscode(request, headerPasscode, env, corsHeaders);
+      if (adminError) return adminError;
 
       const targetId = decodeURIComponent(pathname.slice('/api/ddls/'.length)).trim();
       if (!targetId) {
         return jsonResponse({ error: '缺少目标 ID' }, 400, corsHeaders);
       }
 
-      const items = (await env.DDL_KV.get('ddls', 'json')) || [];
+      const items = (await env.CLASS_KV.get('ddls', 'json')) || [];
       const nextItems = items.filter((item) => item.id !== targetId);
       if (nextItems.length === items.length) {
         return jsonResponse({ error: '未找到对应 DDL' }, 404, corsHeaders);
       }
 
-      await env.DDL_KV.put('ddls', JSON.stringify(nextItems));
+      await env.CLASS_KV.put('ddls', JSON.stringify(nextItems));
       return jsonResponse({ deletedId: targetId }, 200, corsHeaders);
     }
 

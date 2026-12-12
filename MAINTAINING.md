@@ -107,7 +107,7 @@ npm run docs:build     # 构建生产静态页面
 ```bash
 cd worker
 npx wrangler login
-npx wrangler kv namespace create DDL_KV
+npx wrangler kv namespace create CLASS_KV
 ```
 
 将命令行输出的 `id` 填入 `worker/wrangler.toml` 中取消注释的 `[[kv_namespaces]]` 段落。
@@ -127,15 +127,15 @@ npx wrangler secret put ADMIN_PASSCODE   # 维护者删除误填 DDL 的口令
 npx wrangler deploy
 ```
 
-部署后会获得一个类似 `https://pku-class-ddl-api.<你的子域>.workers.dev` 的地址。
+部署后会获得一个类似 `https://pku-class-api.<你的子域>.workers.dev` 的地址。
 
 ### 第四步：绑定到前端站点
 
-编辑 `docs/.vitepress/theme/ddl-api.json`：
+编辑 `docs/.vitepress/theme/class-api.json`：
 
 ```json
 {
-  "apiBaseUrl": "https://pku-class-ddl-api.<你的子域>.workers.dev"
+  "apiBaseUrl": "https://pku-class-api.<你的子域>.workers.dev"
 }
 ```
 
@@ -147,10 +147,10 @@ Worker 同时提供 `/api/courses`（课程列表：`GET` / `POST` / `DELETE /ap
 
 ```bash
 # 删除 DDL（先查询 GET /api/ddls 获取 id）
-curl -X DELETE "https://pku-class-ddl-api.<你的子域>.workers.dev/api/ddls/<DDL_ID>" \
+curl -X DELETE "https://pku-class-api.<你的子域>.workers.dev/api/ddls/<DDL_ID>" \
   -H "X-Admin-Passcode: <你的ADMIN_PASSCODE>"
 
 # 删除课程
-curl -X DELETE "https://pku-class-ddl-api.<你的子域>.workers.dev/api/courses/<COURSE_CODE>" \
+curl -X DELETE "https://pku-class-api.<你的子域>.workers.dev/api/courses/<COURSE_CODE>" \
   -H "X-Admin-Passcode: <你的ADMIN_PASSCODE>"
 ```
