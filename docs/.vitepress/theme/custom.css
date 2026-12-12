@@ -543,3 +543,134 @@
     justify-content: space-between;
   }
 }
+
+.ddl-course-link {
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.ddl-course-link:hover {
+  text-decoration: underline;
+}
+
+.course-directory {
+  margin: 1.25rem 0;
+}
+
+.course-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.course-search {
+  flex: 1;
+  min-width: 220px;
+  padding: 0.48rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--vp-c-divider);
+  background-color: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  font-size: 0.9rem;
+}
+
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.9rem;
+}
+
+.course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background-color: var(--vp-c-bg-soft);
+}
+
+.course-card:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.course-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.course-code-badge {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.course-dept-tag {
+  font-size: 0.78rem;
+  color: var(--vp-c-text-2);
+}
+
+.course-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.course-card-title a {
+  color: var(--vp-c-text-1);
+  text-decoration: none;
+}
+
+.course-card-title a:hover {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+}
+
+.course-class-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.course-class-pill {
+  font-size: 0.76rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--vp-c-default-soft);
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+}
+
+.course-class-pill:hover {
+  color: var(--vp-c-brand-1);
+}
+
+.course-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  margin-top: auto;
+  padding-top: 0.25rem;
+  font-size: 0.84rem;
+}
+
+.course-action {
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.course-action:hover,
+.course-action.primary {
+  color: var(--vp-c-brand-1);
+}

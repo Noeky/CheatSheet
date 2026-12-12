@@ -6,6 +6,7 @@ const ROOT_DIR = process.cwd();
 const DOCS_DIR = path.join(ROOT_DIR, 'docs');
 const STUDY_DIR = path.join(DOCS_DIR, 'study');
 const DATA_DIR = path.join(DOCS_DIR, '.vitepress', 'data');
+const STATIC_DDL_PATH = path.join(ROOT_DIR, 'data', 'ddls.json');
 const README_PATH = path.join(ROOT_DIR, 'README.md');
 
 const DDL_START_MARKER = '<!-- DDL-START -->';
@@ -23,10 +24,10 @@ function formatSemesterLabel(semester) {
   return `${year} ${termMap[term.toLowerCase()] ?? term}季学期`;
 }
 
-/**
- * Parse a DDL `due` value (string or Date from YAML) assuming Beijing time (+08:00).
- * Returns { dueText, dueIso, timestamp } or null if invalid.
- */
+function normalizeCourseCode(raw) {
+  return String(raw || '').trim().toUpperCase();
+}
+
 function parseDue(rawDue) {
   if (!rawDue) return null;
 
@@ -72,9 +73,13 @@ function isHiddenOrTemplate(name) {
   return name.startsWith('_') || name.startsWith('.');
 }
 
-/**
- * Recursively collect all `classes/*.md` files under docs/study/ (skipping _* directories).
- */
+function isDirectCourseDir(dirPath) {
+  return (
+    fs.existsSync(path.join(dirPath, 'index.md')) ||
+    fs.existsSync(path.join(dirPath, 'classes'))
+  );
+}
+
 function collectClassFiles(dir) {
   const results = [];
   if (!fs.existsSync(dir)) return results;
@@ -99,7 +104,223 @@ function collectClassFiles(dir) {
   return results;
 }
 
-function buildDdlItems() {
+function readCourseDirEntries({ courseDir, urlPrefix, defaultCode, defaultSemester }) {
+  const entries = [];
+  const indexPath = path.join(courseDir, 'index.md');
+
+  let courseCode = normalizeCourseCode(defaultCode);
+  let courseName = path.basename(courseDir);
+  let semester = defaultSemester || '';
+  let department = '';
+
+  if (fs.existsSync(indexPath)) {
+    try {
+      const { data } = readMarkdownFrontmatter(indexPath);
+      if (data?.courseCode) courseCode = normalizeCourseCode(data.courseCode);
+      if (data?.course) courseName = String(data.course).trim();
+      else if (data?.title) courseName = String(data.title).trim();
+      if (data?.semester) semester = String(data.semester).trim();
+      if (data?.department) department = String(data.department).trim();
+    } catch {
+      // keep fallbacks
+    }
+
+    entries.push({
+      courseCode,
+      course: courseName,
+      semester,
+      department,
+      className: '',
+      teacher: '',
+      link: `${urlPrefix}/`,
+      repoPath: toPosix(path.relative(ROOT_DIR, indexPath))
+    });
+  }
+
+  const classesDir = path.join(courseDir, 'classes');
+  if (fs.existsSync(classesDir)) {
+    const classFiles = fs
+      .readdirSync(classesDir, { withFileTypes: true })
+      .filter((f) => f.isFile() && f.name.endsWith('.md') && !isHiddenOrTemplate(f.name))
+      .map((f) => f.name);
+
+    for (const classFile of classFiles) {
+      const classSlug = classFile.replace(/\.md$/, '');
+      const classPath = path.join(classesDir, classFile);
+      let classCode = courseCode;
+      let classCourse = courseName;
+      let classSemester = semester;
+      let className = classSlug;
+      let teacher = '';
+
+      try {
+        const { data } = readMarkdownFrontmatter(classPath);
+        if (data?.courseCode) classCode = normalizeCourseCode(data.courseCode);
+        if (data?.course) classCourse = String(data.course).trim();
+        if (data?.semester) classSemester = String(data.semester).trim();
+        if (data?.className) className = String(data.className).trim();
+        if (data?.teacher) teacher = String(data.teacher).trim();
+      } catch {
+        // keep fallbacks
+      }
+
+      entries.push({
+        courseCode: classCode,
+        course: classCourse,
+        semester: classSemester,
+        department,
+        className,
+        teacher,
+        link: `${urlPrefix}/classes/${classSlug}`,
+        repoPath: toPosix(path.relative(ROOT_DIR, classPath))
+      });
+    }
+  }
+
+  return entries;
+}
+
+function buildCourseIndex() {
+  const index = [];
+  if (!fs.existsSync(STUDY_DIR)) return index;
+
+  const topDirs = fs
+    .readdirSync(STUDY_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !isHiddenOrTemplate(d.name))
+    .map((d) => d.name);
+
+  for (const dirName of topDirs) {
+    const fullPath = path.join(STUDY_DIR, dirName);
+    if (isDirectCourseDir(fullPath)) {
+      index.push(
+        ...readCourseDirEntries({
+          courseDir: fullPath,
+          urlPrefix: `/study/${dirName}`,
+          defaultCode: dirName,
+          defaultSemester: ''
+        })
+      );
+      continue;
+    }
+
+    const semester = dirName;
+    const subDirs = fs
+      .readdirSync(fullPath, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !isHiddenOrTemplate(d.name))
+      .map((d) => d.name);
+
+    for (const courseSlug of subDirs) {
+      const courseDir = path.join(fullPath, courseSlug);
+      index.push(
+        ...readCourseDirEntries({
+          courseDir,
+          urlPrefix: `/study/${semester}/${courseSlug}`,
+          defaultCode: '',
+          defaultSemester: semester
+        })
+      );
+    }
+  }
+
+  return index;
+}
+
+function resolveCourseRef(courseIndex, courseCode, course, className, teacher) {
+  const code = normalizeCourseCode(courseCode);
+  const c = String(course || '').trim();
+  const cls = String(className || '').trim();
+  const t = String(teacher || '').trim();
+
+  if (!code && !c) return { courseLink: '', repoPath: '' };
+
+  let candidates = [];
+  if (code) {
+    candidates = courseIndex.filter((entry) => entry.courseCode === code);
+  }
+  if (candidates.length === 0 && c) {
+    candidates = courseIndex.filter((entry) => entry.course === c);
+  }
+  if (candidates.length === 0) return { courseLink: '', repoPath: '' };
+
+  const exact = candidates.find(
+    (entry) => entry.className === cls && entry.teacher === t
+  );
+  if (exact) return { courseLink: exact.link, repoPath: exact.repoPath };
+
+  if (cls) {
+    const byClass = candidates.find((entry) => entry.className === cls);
+    if (byClass) return { courseLink: byClass.link, repoPath: byClass.repoPath };
+  }
+
+  if (t) {
+    const byTeacher = candidates.find((entry) => entry.teacher === t);
+    if (byTeacher) return { courseLink: byTeacher.link, repoPath: byTeacher.repoPath };
+  }
+
+  const courseRoot = candidates.find((entry) => !entry.className && !entry.teacher);
+  const chosen = courseRoot || candidates[0];
+  return { courseLink: chosen.link, repoPath: chosen.repoPath };
+}
+
+function loadStaticDecoupledDdls(courseIndex) {
+  if (!fs.existsSync(STATIC_DDL_PATH)) return [];
+
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(STATIC_DDL_PATH, 'utf8'));
+  } catch (err) {
+    console.warn(`[sync-ddl] 读取 data/ddls.json 失败: ${err.message}`);
+    return [];
+  }
+
+  const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+  const items = [];
+
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== 'object') continue;
+    const parsedDue = parseDue(raw.due);
+    if (!parsedDue) {
+      console.warn(`[sync-ddl] data/ddls.json 日期格式无效，已跳过: ${JSON.stringify(raw.due)}`);
+      continue;
+    }
+
+    const rawCourseCode = normalizeCourseCode(raw.courseCode);
+    const rawCourse = String(raw.course || '').trim();
+    const category = String(raw.category || (rawCourse || rawCourseCode ? '课程' : '班级事务')).trim();
+    const isCourse = category === '课程';
+    const courseCode = isCourse ? rawCourseCode : '';
+    const course = isCourse ? rawCourse : '';
+    const className = isCourse ? String(raw.className || '').trim() : '';
+    const teacher = isCourse ? String(raw.teacher || '').trim() : '';
+    const resolved = isCourse
+      ? resolveCourseRef(courseIndex, courseCode, course, className, teacher)
+      : { courseLink: '', repoPath: '' };
+
+    items.push({
+      title: String(raw.title || '未命名事项').trim(),
+      category,
+      type: String(raw.type || '其他').trim(),
+      due: parsedDue.dueText,
+      dueIso: parsedDue.dueIso,
+      timestamp: parsedDue.timestamp,
+      location: raw.location ? String(raw.location).trim() : '',
+      note: raw.note ? String(raw.note).trim() : '',
+      courseCode,
+      course,
+      semester: isCourse && raw.semester ? String(raw.semester).trim() : '',
+      className,
+      teacher,
+      schedule: '',
+      courseLink: resolved.courseLink,
+      link: resolved.courseLink,
+      repoPath: resolved.repoPath
+    });
+  }
+
+  return items;
+}
+
+function loadLegacyClassDdls() {
   const classFiles = collectClassFiles(STUDY_DIR);
   const items = [];
 
@@ -119,16 +340,18 @@ function buildDdlItems() {
     const repoPath = toPosix(path.relative(ROOT_DIR, filePath));
 
     const pathParts = relFromDocs.split('/');
-    // Expected: study/<semester>/<courseSlug>/classes/<classSlug>.md
-    const fallbackSemester = pathParts[1] || '';
-    const fallbackCourse = pathParts[2] || '';
+    const isDirect = pathParts[2] === 'classes';
+    const fallbackSemester = isDirect ? '' : (pathParts[1] || '');
+    const fallbackCode = isDirect ? normalizeCourseCode(pathParts[1]) : '';
+    const fallbackCourse = isDirect ? pathParts[1] : (pathParts[2] || '');
     const fallbackClass = path.basename(filePath, '.md');
 
-    const semester = String(data.semester || fallbackSemester);
-    const course = String(data.course || fallbackCourse);
-    const className = String(data.className || fallbackClass);
-    const teacher = String(data.teacher || '');
-    const schedule = data.schedule ? String(data.schedule) : '';
+    const semester = String(data.semester || fallbackSemester).trim();
+    const courseCode = normalizeCourseCode(data.courseCode || fallbackCode);
+    const course = String(data.course || fallbackCourse).trim();
+    const className = String(data.className || fallbackClass).trim();
+    const teacher = String(data.teacher || '').trim();
+    const schedule = data.schedule ? String(data.schedule).trim() : '';
 
     for (const ddl of ddls) {
       if (!ddl || typeof ddl !== 'object') continue;
@@ -139,26 +362,125 @@ function buildDdlItems() {
       }
 
       items.push({
+        title: String(ddl.title || '未命名事项').trim(),
+        category: String(ddl.category || '课程').trim(),
+        type: String(ddl.type || '其他').trim(),
+        due: parsedDue.dueText,
+        dueIso: parsedDue.dueIso,
+        timestamp: parsedDue.timestamp,
+        location: ddl.location ? String(ddl.location).trim() : '',
+        note: ddl.note ? String(ddl.note).trim() : '',
+        courseCode,
         course,
         semester,
         className,
         teacher,
         schedule,
-        title: String(ddl.title || '未命名事项'),
-        type: String(ddl.type || '其他'),
-        due: parsedDue.dueText,
-        dueIso: parsedDue.dueIso,
-        timestamp: parsedDue.timestamp,
-        location: ddl.location ? String(ddl.location) : '',
-        note: ddl.note ? String(ddl.note) : '',
+        courseLink: link,
         link,
         repoPath
       });
     }
   }
 
-  items.sort((a, b) => a.timestamp - b.timestamp || a.course.localeCompare(b.course, 'zh-CN'));
   return items;
+}
+
+function buildDdlItems(courseIndex) {
+  const merged = new Map();
+  const combined = [...loadStaticDecoupledDdls(courseIndex), ...loadLegacyClassDdls()];
+
+  for (const item of combined) {
+    const key = [
+      item.category,
+      item.courseCode,
+      item.course,
+      item.className,
+      item.teacher,
+      item.title,
+      item.due
+    ].join('|');
+    if (!merged.has(key)) {
+      merged.set(key, item);
+    }
+  }
+
+  return Array.from(merged.values()).sort(
+    (a, b) => a.timestamp - b.timestamp || a.title.localeCompare(b.title, 'zh-CN')
+  );
+}
+
+function buildCourseSidebarGroup(courseDir, urlPrefix, defaultCode) {
+  const courseIndexPath = path.join(courseDir, 'index.md');
+  let courseTitle = path.basename(courseDir);
+  let courseCode = normalizeCourseCode(defaultCode);
+
+  if (fs.existsSync(courseIndexPath)) {
+    try {
+      const { data } = readMarkdownFrontmatter(courseIndexPath);
+      if (data?.courseCode) courseCode = normalizeCourseCode(data.courseCode);
+      if (data?.course) courseTitle = String(data.course).trim();
+      else if (data?.title) courseTitle = String(data.title).trim();
+    } catch {
+      // ignore
+    }
+  }
+
+  const courseItems = [];
+  if (fs.existsSync(courseIndexPath)) {
+    courseItems.push({
+      text: '课程公共资料',
+      link: `${urlPrefix}/`
+    });
+  }
+
+  const classesDir = path.join(courseDir, 'classes');
+  if (fs.existsSync(classesDir)) {
+    const classFiles = fs
+      .readdirSync(classesDir, { withFileTypes: true })
+      .filter((f) => f.isFile() && f.name.endsWith('.md') && !isHiddenOrTemplate(f.name))
+      .map((f) => f.name);
+
+    const classItems = [];
+    for (const classFile of classFiles) {
+      const classSlug = classFile.replace(/\.md$/, '');
+      const classPath = path.join(classesDir, classFile);
+      let label = classSlug;
+      try {
+        const { data } = readMarkdownFrontmatter(classPath);
+        const parts = [];
+        if (data?.className) parts.push(String(data.className));
+        if (data?.teacher) parts.push(String(data.teacher));
+        if (parts.length > 0) {
+          label = parts.join(' · ');
+        } else if (data?.title) {
+          label = String(data.title);
+        }
+      } catch {
+        // fallback
+      }
+
+      classItems.push({
+        text: label,
+        link: `${urlPrefix}/classes/${classSlug}`
+      });
+    }
+
+    classItems.sort((a, b) => a.text.localeCompare(b.text, 'zh-CN'));
+    courseItems.push(...classItems);
+  }
+
+  if (courseItems.length === 0) return null;
+
+  const displayTitle = courseCode && courseCode !== courseTitle.toUpperCase()
+    ? `${courseTitle}（${courseCode}）`
+    : courseTitle;
+
+  return {
+    text: displayTitle,
+    collapsed: false,
+    items: courseItems
+  };
 }
 
 function buildStudySidebar() {
@@ -174,14 +496,35 @@ function buildStudySidebar() {
 
   if (!fs.existsSync(STUDY_DIR)) return sidebar;
 
-  const semesters = fs
+  const topDirs = fs
     .readdirSync(STUDY_DIR, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !isHiddenOrTemplate(d.name))
-    .map((d) => d.name)
-    .sort()
-    .reverse();
+    .map((d) => d.name);
 
-  for (const semester of semesters) {
+  const directCourseGroups = [];
+  const legacySemesters = [];
+
+  for (const dirName of topDirs) {
+    const fullPath = path.join(STUDY_DIR, dirName);
+    if (isDirectCourseDir(fullPath)) {
+      const group = buildCourseSidebarGroup(fullPath, `/study/${dirName}`, dirName);
+      if (group) directCourseGroups.push(group);
+    } else {
+      legacySemesters.push(dirName);
+    }
+  }
+
+  if (directCourseGroups.length > 0) {
+    directCourseGroups.sort((a, b) => a.text.localeCompare(b.text, 'zh-CN'));
+    sidebar.push({
+      text: '课程列表',
+      collapsed: false,
+      items: directCourseGroups
+    });
+  }
+
+  legacySemesters.sort().reverse();
+  for (const semester of legacySemesters) {
     const semesterDir = path.join(STUDY_DIR, semester);
     const courseDirs = fs
       .readdirSync(semesterDir, { withFileTypes: true })
@@ -190,72 +533,13 @@ function buildStudySidebar() {
       .sort((a, b) => a.localeCompare(b, 'zh-CN'));
 
     const semesterItems = [];
-
     for (const courseSlug of courseDirs) {
-      const courseDir = path.join(semesterDir, courseSlug);
-      const courseIndexPath = path.join(courseDir, 'index.md');
-      let courseTitle = courseSlug;
-      if (fs.existsSync(courseIndexPath)) {
-        try {
-          const { data } = readMarkdownFrontmatter(courseIndexPath);
-          if (data?.course) courseTitle = String(data.course);
-          else if (data?.title) courseTitle = String(data.title);
-        } catch {
-          // ignore and keep slug
-        }
-      }
-
-      const courseItems = [];
-      if (fs.existsSync(courseIndexPath)) {
-        courseItems.push({
-          text: '课程公共资料',
-          link: `/study/${semester}/${courseSlug}/`
-        });
-      }
-
-      const classesDir = path.join(courseDir, 'classes');
-      if (fs.existsSync(classesDir)) {
-        const classFiles = fs
-          .readdirSync(classesDir, { withFileTypes: true })
-          .filter((f) => f.isFile() && f.name.endsWith('.md') && !isHiddenOrTemplate(f.name))
-          .map((f) => f.name);
-
-        const classItems = [];
-        for (const classFile of classFiles) {
-          const classSlug = classFile.replace(/\.md$/, '');
-          const classPath = path.join(classesDir, classFile);
-          let label = classSlug;
-          try {
-            const { data } = readMarkdownFrontmatter(classPath);
-            const parts = [];
-            if (data?.className) parts.push(String(data.className));
-            if (data?.teacher) parts.push(String(data.teacher));
-            if (parts.length > 0) {
-              label = parts.join(' · ');
-            } else if (data?.title) {
-              label = String(data.title);
-            }
-          } catch {
-            // fallback to filename
-          }
-
-          classItems.push({
-            text: label,
-            link: `/study/${semester}/${courseSlug}/classes/${classSlug}`
-          });
-        }
-
-        classItems.sort((a, b) => a.text.localeCompare(b.text, 'zh-CN'));
-        courseItems.push(...classItems);
-      }
-
-      if (courseItems.length > 0) {
-        semesterItems.push({
-          text: courseTitle,
-          collapsed: false,
-          items: courseItems
-        });
-      }
+      const group = buildCourseSidebarGroup(
+        path.join(semesterDir, courseSlug),
+        `/study/${semester}/${courseSlug}`,
+        ''
+      );
+      if (group) semesterItems.push(group);
     }
 
     if (semesterItems.length > 0) {
@@ -299,6 +583,21 @@ function escapeCell(text) {
     .trim() || '-';
 }
 
+function formatCategoryOrCourse(item) {
+  if (item.course || item.courseCode) {
+    const title = item.courseCode && item.course
+      ? `[${item.courseCode}] ${item.course}`
+      : (item.course || item.courseCode);
+    return [title, item.className, item.teacher].filter(Boolean).join(' · ');
+  }
+  return item.category || '其他';
+}
+
+function formatItemTitle(item) {
+  const titleText = escapeCell(item.title);
+  return item.repoPath ? `[${titleText}](${item.repoPath})` : titleText;
+}
+
 function renderReadmeTable(items) {
   const nowMs = Date.now();
   const upcoming = items.filter((item) => item.timestamp >= nowMs);
@@ -306,18 +605,16 @@ function renderReadmeTable(items) {
 
   const lines = [];
   if (upcoming.length > 0) {
-    lines.push('| 截止时间 | 状态 | 课程 / 教学班 | 类型 | 事项 | 备注/地点 |');
+    lines.push('| 截止时间 | 状态 | 分类 / 关联课程 | 类型 | 事项 | 备注/地点 |');
     lines.push('| :--- | :--- | :--- | :--- | :--- | :--- |');
     for (const item of upcoming) {
-      const courseLabel = [item.course, item.className, item.teacher].filter(Boolean).join(' · ');
-      const itemLink = `[${escapeCell(item.title)}](${item.repoPath})`;
       const noteParts = [item.location, item.note].filter(Boolean).join('；');
       lines.push(
-        `| ${escapeCell(item.due)} | ${formatStatusBadge(item.timestamp, nowMs)} | ${escapeCell(courseLabel)} | ${escapeCell(item.type)} | ${itemLink} | ${escapeCell(noteParts)} |`
+        `| ${escapeCell(item.due)} | ${formatStatusBadge(item.timestamp, nowMs)} | ${escapeCell(formatCategoryOrCourse(item))} | ${escapeCell(item.type)} | ${formatItemTitle(item)} | ${escapeCell(noteParts)} |`
       );
     }
   } else {
-    lines.push('暂无未过期的 DDL，欢迎通过 Pull Request 或 Issue 补充最新课程与教学班安排！');
+    lines.push('暂无未过期的 DDL，欢迎前往在线 DDL 看板点击「+ 添加 DDL」补充！');
   }
 
   if (expired.length > 0) {
@@ -325,14 +622,12 @@ function renderReadmeTable(items) {
     lines.push('<details>');
     lines.push(`<summary>已过期 DDL（最近 ${expired.length} 条）</summary>`);
     lines.push('');
-    lines.push('| 截止时间 | 课程 / 教学班 | 类型 | 事项 | 备注/地点 |');
+    lines.push('| 截止时间 | 分类 / 关联课程 | 类型 | 事项 | 备注/地点 |');
     lines.push('| :--- | :--- | :--- | :--- | :--- |');
     for (const item of expired) {
-      const courseLabel = [item.course, item.className, item.teacher].filter(Boolean).join(' · ');
-      const itemLink = `[${escapeCell(item.title)}](${item.repoPath})`;
       const noteParts = [item.location, item.note].filter(Boolean).join('；');
       lines.push(
-        `| ${escapeCell(item.due)} | ${escapeCell(courseLabel)} | ${escapeCell(item.type)} | ${itemLink} | ${escapeCell(noteParts)} |`
+        `| ${escapeCell(item.due)} | ${escapeCell(formatCategoryOrCourse(item))} | ${escapeCell(item.type)} | ${formatItemTitle(item)} | ${escapeCell(noteParts)} |`
       );
     }
     lines.push('');
@@ -373,7 +668,14 @@ function updateReadme(items) {
 function main() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 
-  const items = buildDdlItems();
+  const courseIndex = buildCourseIndex();
+  fs.writeFileSync(
+    path.join(DATA_DIR, 'course-index.json'),
+    JSON.stringify({ generatedAt: new Date().toISOString(), items: courseIndex }, null, 2) + '\n',
+    'utf8'
+  );
+
+  const items = buildDdlItems(courseIndex);
   const ddlPayload = {
     generatedAt: new Date().toISOString(),
     items
@@ -384,7 +686,9 @@ function main() {
   fs.writeFileSync(path.join(DATA_DIR, 'study-sidebar.json'), JSON.stringify(sidebar, null, 2) + '\n', 'utf8');
 
   updateReadme(items);
-  console.log(`[sync-ddl] 同步完成：共 ${items.length} 条 DDL，${sidebar.length} 个侧边栏分组。`);
+  console.log(
+    `[sync-ddl] 同步完成：共 ${items.length} 条 DDL，${courseIndex.length} 条课程/教学班索引，${sidebar.length} 个侧边栏分组。`
+  );
 }
 
 main();

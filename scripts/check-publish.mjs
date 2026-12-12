@@ -40,6 +40,7 @@ function main() {
   const filesToCheck = [
     ...collectPublishedFiles(DOCS_DIR),
     path.join(DOCS_DIR, 'gallery', 'albums.json'),
+    path.join(ROOT_DIR, 'data', 'ddls.json'),
     path.join(ROOT_DIR, 'README.md')
   ].filter((p) => fs.existsSync(p));
 

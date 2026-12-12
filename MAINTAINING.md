@@ -6,53 +6,55 @@
 
 ## 1. 日常审核与自动入库流程
 
-同学提交 [学习资料 / DDL 投稿 Issue](https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml) 后：
+同学提交 [上传学习资料 Issue](https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml) 后：
 
 1. 检查提交内容是否包含隐私信息（学号、手机号、身份证号、未打码截图）或侵权整本教材。
 2. 确认无误后，为该 Issue 添加 **`approved`** 标签。
 3. GitHub Action（`.github/workflows/ingest-submission.yml`）会自动：
-   - 解析 Issue 内容并生成/更新 `docs/study/<学期>/<课程>/` 下的 Markdown 与 DDL；
+   - 解析 Issue 内容并生成/更新 `docs/study/<学期>/<课程>/` 下的 Markdown；
    - 运行 `npm run sync`、`npm run check:publish`、`npm run docs:build`；
    - 提交推送到 `main`，重新部署 VitePress 网站，并在 Issue 下回复在线链接后自动关闭 Issue。
 
 ---
 
-## 2. 目录结构与手动维护规范
+## 2. 以课程编号（`courseCode`）为核心的解耦架构
+
+- **课程唯一标识（`courseCode`）**：
+  - 同一门课的不同任课教师共用教务系统的 **课程编号**（如 `04830050`），仓库内统一按 `docs/study/<courseCode>/` 目录存放（亦向后兼容旧版 `docs/study/<semester>/<course>/`）。
+  - 同学可在「学习资料」页通过 `+ 添加课程` 直接登记课程编号与名称（存入 Worker KV），或在上传学习资料 Issue 中填写课程编号自动归档。
+- **独立 DDL 数据源**：
+  - 静态 DDL 存放在根目录 [`data/ddls.json`](data/ddls.json)，在线添加的 DDL 存放在 Cloudflare Worker KV，两者均与课程目录解耦，既可以记录课程大作业/考试，也可以记录班级事务、学业教务、活动报名等非课程 DDL。
+  - 若某条 DDL 的 `category` 为 `课程` 并填写了 `courseCode`（或 `course`）及可选 `className`、`teacher`，`scripts/sync-ddl.mjs` 生成的 `course-index.json` 与前端组件 `DdlDashboard.vue` 会自动优先按 `courseCode` 把它关联到对应的课程资料或教学班页面；同时保留对 `classes/*.md` 中历史 `ddls` 字段的向后兼容。
 
 ```text
+data/
+└── ddls.json                       # 独立 DDL 静态数据源（支持课程与非课程 DDL）
 docs/
 ├── study/
 │   ├── _template/                  # 课程与教学班模板（不参与网站构建）
-│   └── <semester>/                 # 学期目录，如 2026-fall
-│       └── <course-slug>/          # 课程目录，如 linear-algebra
-│           ├── index.md            # 课程公共资料
-│           ├── files/              # 小型文件（建议 ≤ 10 MB）
-│           └── classes/            # 各教学班页面（DDL 自动汇总）
-│               └── <class>.md
+│   └── <courseCode>/               # 以北大课程编号命名的课程目录（如 04830050）
+│       ├── index.md                # 课程公共资料
+│       ├── files/                  # 小型文件（建议 ≤ 10 MB）
+│       └── classes/                # 各教学班/教师页面
+│           └── <class>.md
 ├── notices/                        # 重要通知（_template.md 不参与构建）
 └── gallery/
     └── albums.json                 # 北大网盘相册接口数据
 ```
 
-### 教学班 YAML Frontmatter 格式
+### 课程与教学班 YAML Frontmatter 格式
 
 ```yaml
 ---
-course: 线性代数
+courseCode: "04830050"
+course: 数据结构与算法
 semester: 2026-fall
 className: 01班
-teacher: 王老师
-schedule: 周一 1-2 节、周三 1-2 节
-ddls:
-  - title: 期中大作业
-    type: 大作业        # 可选：大作业 / 考试 / 平时作业 / 实验 / 其他
-    due: "2026-12-28 23:59"   # 北京时间 YYYY-MM-DD 或 YYYY-MM-DD HH:mm
-    location: 教学网提交
-    note: 提交 PDF 报告
+teacher: 张老师
 ---
 ```
 
-> 同一门课的不同教学班，`course` 字段需保持完全一致。
+> 同一门课的不同教学班，`courseCode` 与 `course` 字段需保持一致。
 
 ---
 
@@ -139,11 +141,16 @@ npx wrangler deploy
 
 提交推送后即可生效。
 
-### 维护者删除误填或违规 DDL
+### 维护者接口与删改命令
 
-如需删除某条通过接口添加的 DDL，先查询 `/api/ddls` 找到该条目的 `id`，再执行：
+Worker 同时提供 `/api/courses`（课程列表：`GET` / `POST` / `DELETE /api/courses/:courseCode`）与 `/api/ddls`（DDL 列表：`GET` / `POST` / `DELETE /api/ddls/:id`）。如需删除误填或违规条目，执行：
 
 ```bash
+# 删除 DDL（先查询 GET /api/ddls 获取 id）
 curl -X DELETE "https://pku-class-ddl-api.<你的子域>.workers.dev/api/ddls/<DDL_ID>" \
+  -H "X-Admin-Passcode: <你的ADMIN_PASSCODE>"
+
+# 删除课程
+curl -X DELETE "https://pku-class-ddl-api.<你的子域>.workers.dev/api/courses/<COURSE_CODE>" \
   -H "X-Admin-Passcode: <你的ADMIN_PASSCODE>"
 ```

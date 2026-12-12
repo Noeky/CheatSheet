@@ -2,34 +2,55 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import ddlData from '../../data/ddls.json';
+import courseIndexData from '../../data/course-index.json';
 import ddlApiConfig from '../ddl-api.json';
 
 interface DdlItem {
   id?: string;
-  course: string;
-  semester?: string;
-  className?: string;
-  teacher?: string;
-  schedule?: string;
   title: string;
+  category?: string;
   type: string;
   due: string;
   dueIso: string;
   timestamp: number;
   location?: string;
   note?: string;
+  courseCode?: string;
+  course?: string;
+  semester?: string;
+  className?: string;
+  teacher?: string;
+  schedule?: string;
+  courseLink?: string;
   link?: string;
   repoPath?: string;
+}
+
+interface CourseIndexEntry {
+  courseCode: string;
+  course: string;
+  semester?: string;
+  className?: string;
+  teacher?: string;
+  link: string;
+  repoPath?: string;
+}
+
+interface LiveCourseEntry {
+  courseCode: string;
+  course: string;
 }
 
 const props = withDefaults(
   defineProps<{
     compact?: boolean;
     courseFilter?: string;
+    courseCodeFilter?: string;
   }>(),
   {
     compact: false,
-    courseFilter: ''
+    courseFilter: '',
+    courseCodeFilter: ''
   }
 );
 
@@ -38,10 +59,17 @@ const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
   .replace(/\/+$/, '');
 
 const staticItems = (ddlData?.items ?? []) as DdlItem[];
+const courseIndex = (courseIndexData?.items ?? []) as CourseIndexEntry[];
 const liveItems = ref<DdlItem[]>([]);
+const liveCourses = ref<LiveCourseEntry[]>([]);
 const nowMs = ref<number>(
   ddlData?.generatedAt ? new Date(ddlData.generatedAt).getTime() : 0
 );
+
+const categoryOptions = ['课程', '班级事务', '学业/教务', '活动报名', '其他'];
+const typeOptions = ['大作业', '考试', '平时作业', '实验', '报名', '填报', '事务', '其他'];
+
+const hasPresetCourse = computed(() => Boolean(props.courseFilter || props.courseCodeFilter));
 
 const showForm = ref(false);
 const submitting = ref(false);
@@ -49,13 +77,15 @@ const formError = ref('');
 const formSuccess = ref('');
 
 const form = reactive({
+  title: '',
+  category: hasPresetCourse.value ? '课程' : '班级事务',
+  type: hasPresetCourse.value ? '大作业' : '事务',
+  dueDate: '',
+  dueTime: '23:59',
+  courseCode: props.courseCodeFilter ? props.courseCodeFilter.toUpperCase() : '',
   course: props.courseFilter || '',
   className: '',
   teacher: '',
-  title: '',
-  type: '大作业',
-  dueDate: '',
-  dueTime: '23:59',
   location: '',
   note: '',
   passcode: ''
@@ -63,51 +93,201 @@ const form = reactive({
 
 onMounted(async () => {
   nowMs.value = Date.now();
+
+  if (!props.compact && typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('add') === '1') {
+      showForm.value = true;
+    }
+    const qCode = (params.get('course_code') || '').trim().toUpperCase();
+    const qCourse = (params.get('course') || '').trim();
+    if (qCode || qCourse) {
+      form.category = '课程';
+      form.type = '大作业';
+      if (qCode) form.courseCode = qCode;
+      if (qCourse) form.course = qCourse;
+    }
+  }
+
   if (!apiBaseUrl) return;
 
-  try {
-    const res = await fetch(`${apiBaseUrl}/api/ddls`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (Array.isArray(data?.items)) {
-      liveItems.value = data.items;
+  const [ddlRes, courseRes] = await Promise.allSettled([
+    fetch(`${apiBaseUrl}/api/ddls`),
+    fetch(`${apiBaseUrl}/api/courses`)
+  ]);
+
+  if (ddlRes.status === 'fulfilled' && ddlRes.value.ok) {
+    try {
+      const data = await ddlRes.value.json();
+      if (Array.isArray(data?.items)) {
+        liveItems.value = data.items;
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // Keep static DDLs if network/API is temporarily unavailable
+  }
+
+  if (courseRes.status === 'fulfilled' && courseRes.value.ok) {
+    try {
+      const data = await courseRes.value.json();
+      if (Array.isArray(data?.items)) {
+        liveCourses.value = data.items;
+      }
+    } catch {
+      // ignore
+    }
   }
 });
+
+const knownCourses = computed(() => {
+  const map = new Map<string, { courseCode: string; course: string }>();
+  for (const entry of courseIndex) {
+    const code = String(entry.courseCode || '').trim().toUpperCase();
+    const name = String(entry.course || '').trim();
+    if (!code && !name) continue;
+    const key = code || `NAME:${name}`;
+    if (!map.has(key)) {
+      map.set(key, { courseCode: code, course: name });
+    }
+  }
+  for (const live of liveCourses.value) {
+    const code = String(live.courseCode || '').trim().toUpperCase();
+    const name = String(live.course || '').trim();
+    if (!code) continue;
+    if (!map.has(code)) {
+      map.set(code, { courseCode: code, course: name });
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => a.course.localeCompare(b.course, 'zh-CN') || a.courseCode.localeCompare(b.courseCode, 'en')
+  );
+});
+
+watch(
+  () => form.courseCode,
+  (val) => {
+    const code = val.trim().toUpperCase();
+    if (!code) return;
+    const matched = knownCourses.value.find((c) => c.courseCode === code);
+    if (matched && matched.course && !form.course.trim()) {
+      form.course = matched.course;
+    }
+  }
+);
+
+watch(
+  () => form.course,
+  (val) => {
+    const name = val.trim();
+    if (!name || form.courseCode.trim()) return;
+    const matches = knownCourses.value.filter((c) => c.course === name && c.courseCode);
+    if (matches.length === 1) {
+      form.courseCode = matches[0].courseCode;
+    }
+  }
+);
+
+function resolveCourseLink(item: DdlItem): string {
+  if (item.courseLink) return item.courseLink;
+  if (item.link) return item.link;
+
+  const code = String(item.courseCode || '').trim().toUpperCase();
+  const c = String(item.course || '').trim();
+  if (!code && !c) return '';
+
+  let candidates: CourseIndexEntry[] = [];
+  if (code) {
+    candidates = courseIndex.filter(
+      (entry) => String(entry.courseCode || '').trim().toUpperCase() === code
+    );
+  }
+  if (candidates.length === 0 && c) {
+    candidates = courseIndex.filter((entry) => entry.course === c);
+  }
+  if (candidates.length === 0) return '';
+
+  const cls = (item.className || '').trim();
+  const t = (item.teacher || '').trim();
+
+  const exact = candidates.find(
+    (entry) => (entry.className || '') === cls && (entry.teacher || '') === t
+  );
+  if (exact) return exact.link;
+
+  if (cls) {
+    const byClass = candidates.find((entry) => entry.className === cls);
+    if (byClass) return byClass.link;
+  }
+
+  if (t) {
+    const byTeacher = candidates.find((entry) => entry.teacher === t);
+    if (byTeacher) return byTeacher.link;
+  }
+
+  const courseRoot = candidates.find((entry) => !entry.className && !entry.teacher);
+  return (courseRoot || candidates[0]).link;
+}
+
+function normalizeCategory(item: DdlItem): string {
+  if (item.category) return item.category;
+  return item.course || item.courseCode ? '课程' : '班级事务';
+}
 
 const allItems = computed(() => {
   const merged = new Map<string, DdlItem>();
   for (const item of [...staticItems, ...liveItems.value]) {
-    if (!item || !item.course || !item.title || !item.due) continue;
+    if (!item || !item.title || !item.due) continue;
+    const category = normalizeCategory(item);
+    const courseCode = String(item.courseCode || '').trim().toUpperCase();
     const key = [
-      item.course.trim(),
+      category,
+      courseCode,
+      (item.course || '').trim(),
       (item.className || '').trim(),
       (item.teacher || '').trim(),
       item.title.trim(),
       item.due.trim()
     ].join('|');
     if (!merged.has(key)) {
-      merged.set(key, item);
+      merged.set(key, {
+        ...item,
+        courseCode,
+        category
+      });
     }
   }
   return Array.from(merged.values()).sort(
-    (a, b) => a.timestamp - b.timestamp || a.course.localeCompare(b.course, 'zh-CN')
+    (a, b) => a.timestamp - b.timestamp || a.title.localeCompare(b.title, 'zh-CN')
   );
 });
 
+const selectedCategory = ref<string>('all');
 const selectedCourse = ref<string>(props.courseFilter || 'all');
 const selectedClass = ref<string>('all');
 const selectedType = ref<string>('all');
 const hideExpired = ref<boolean>(true);
 
 watch(
-  () => props.courseFilter,
-  (val) => {
-    selectedCourse.value = val || 'all';
+  () => [props.courseFilter, props.courseCodeFilter],
+  ([nameVal, codeVal]) => {
+    selectedCourse.value = nameVal || 'all';
     selectedClass.value = 'all';
-    if (val) form.course = val;
+    if (nameVal || codeVal) {
+      form.category = '课程';
+      if (nameVal) form.course = nameVal;
+      if (codeVal) form.courseCode = codeVal.toUpperCase();
+    }
+  }
+);
+
+watch(
+  () => form.category,
+  (cat) => {
+    if (cat === '课程' && ['事务', '报名', '填报'].includes(form.type)) {
+      form.type = '大作业';
+    } else if (cat !== '课程' && ['大作业', '考试', '平时作业', '实验'].includes(form.type)) {
+      form.type = '事务';
+    }
   }
 );
 
@@ -120,18 +300,27 @@ const courseOptions = computed(() => {
 });
 
 function classLabel(item: DdlItem): string {
-  return [item.className, item.teacher].filter(Boolean).join(' · ') || '默认班';
+  return [item.className, item.teacher].filter(Boolean).join(' · ');
 }
 
 const classOptions = computed(() => {
   const set = new Set<string>();
   for (const item of allItems.value) {
+    if (!item.course && !item.courseCode) continue;
     if (selectedCourse.value !== 'all' && item.course !== selectedCourse.value) {
       continue;
     }
-    set.add(classLabel(item));
+    const label = classLabel(item);
+    if (label) set.add(label);
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+});
+
+watch(selectedCategory, (cat) => {
+  if (cat !== 'all' && cat !== '课程') {
+    selectedCourse.value = 'all';
+    selectedClass.value = 'all';
+  }
 });
 
 watch(selectedCourse, () => {
@@ -140,8 +329,6 @@ watch(selectedCourse, () => {
   }
 });
 
-const typeOptions = ['大作业', '考试', '平时作业', '实验', '其他'];
-
 const availableTypes = computed(() => {
   const set = new Set<string>(typeOptions);
   for (const item of allItems.value) {
@@ -149,6 +336,17 @@ const availableTypes = computed(() => {
   }
   return Array.from(set);
 });
+
+function badgeLabel(item: DdlItem): string {
+  if (item.course || item.courseCode) {
+    const head =
+      item.courseCode && item.course
+        ? `[${item.courseCode}] ${item.course}`
+        : item.course || item.courseCode || '';
+    return [head, item.className, item.teacher].filter(Boolean).join(' · ');
+  }
+  return item.category || '其他';
+}
 
 function getBeijingDayStart(ms: number): number {
   const offset = 8 * 60 * 60 * 1000;
@@ -175,11 +373,33 @@ function getCountdownInfo(item: DdlItem) {
   return { text: `还剩 ${days} 天`, level: 'normal', expired: false };
 }
 
+function matchesPresetCourse(item: DdlItem): boolean {
+  const targetCode = props.courseCodeFilter.trim().toUpperCase();
+  const targetName = props.courseFilter.trim();
+  if (!targetCode && !targetName) return true;
+
+  const itemCode = String(item.courseCode || '').trim().toUpperCase();
+  const itemName = String(item.course || '').trim();
+  if (targetCode && itemCode) {
+    return itemCode === targetCode;
+  }
+  if (targetName) {
+    return itemName === targetName;
+  }
+  return false;
+}
+
 const filteredItems = computed(() => {
   const list = allItems.value.filter((item) => {
     const expired = item.timestamp < nowMs.value;
     if ((props.compact || hideExpired.value) && expired) return false;
-    if (selectedCourse.value !== 'all' && item.course !== selectedCourse.value) return false;
+    if (hasPresetCourse.value && !matchesPresetCourse(item)) return false;
+    if (!hasPresetCourse.value && selectedCategory.value !== 'all' && normalizeCategory(item) !== selectedCategory.value) {
+      return false;
+    }
+    if (!hasPresetCourse.value && selectedCourse.value !== 'all' && item.course !== selectedCourse.value) {
+      return false;
+    }
     if (selectedClass.value !== 'all' && classLabel(item) !== selectedClass.value) return false;
     if (selectedType.value !== 'all' && item.type !== selectedType.value) return false;
     return true;
@@ -203,13 +423,25 @@ async function handleSubmit() {
     return;
   }
 
-  const course = form.course.trim();
   const title = form.title.trim();
   const dueDate = form.dueDate.trim();
   const dueTime = form.dueTime.trim();
+  const isCourse = form.category === '课程';
+  const courseCode = isCourse ? form.courseCode.trim().toUpperCase() : '';
+  const course = isCourse ? form.course.trim() : '';
 
-  if (!course || !title || !dueDate) {
-    formError.value = '请填写课程名称、事项名称和截止日期。';
+  if (!title || !dueDate) {
+    formError.value = '请填写事项名称和截止日期。';
+    return;
+  }
+
+  if (isCourse && !course && !courseCode) {
+    formError.value = '选择「课程」分类时请填写课程编号或关联课程名称。';
+    return;
+  }
+
+  if (courseCode && !/^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/.test(courseCode)) {
+    formError.value = '课程编号格式无效（需 3-24 位字母、数字、下划线或连字符）。';
     return;
   }
 
@@ -228,12 +460,14 @@ async function handleSubmit() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        course,
-        className: form.className.trim(),
-        teacher: form.teacher.trim(),
         title,
+        category: form.category,
         type: form.type,
         due,
+        courseCode,
+        course,
+        className: isCourse ? form.className.trim() : '',
+        teacher: isCourse ? form.teacher.trim() : '',
         location: form.location.trim(),
         note: form.note.trim(),
         passcode: form.passcode
@@ -269,7 +503,18 @@ async function handleSubmit() {
 <template>
   <div class="ddl-dashboard">
     <div v-if="!compact" class="ddl-toolbar">
-      <div v-if="!courseFilter" class="ddl-filter-group">
+      <div v-if="!hasPresetCourse" class="ddl-filter-group">
+        <label for="ddl-category">分类</label>
+        <select id="ddl-category" v-model="selectedCategory" class="ddl-select">
+          <option value="all">全部分类</option>
+          <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+        </select>
+      </div>
+
+      <div
+        v-if="!hasPresetCourse && (selectedCategory === 'all' || selectedCategory === '课程') && courseOptions.length > 0"
+        class="ddl-filter-group"
+      >
         <label for="ddl-course">课程</label>
         <select id="ddl-course" v-model="selectedCourse" class="ddl-select">
           <option value="all">全部课程</option>
@@ -277,7 +522,10 @@ async function handleSubmit() {
         </select>
       </div>
 
-      <div class="ddl-filter-group">
+      <div
+        v-if="classOptions.length > 0 && (selectedCategory === 'all' || selectedCategory === '课程')"
+        class="ddl-filter-group"
+      >
         <label for="ddl-class">教学班</label>
         <select id="ddl-class" v-model="selectedClass" class="ddl-select">
           <option value="all">全部教学班</option>
@@ -312,23 +560,15 @@ async function handleSubmit() {
     <form v-if="!compact && showForm" class="ddl-form" @submit.prevent="handleSubmit">
       <div class="ddl-form-grid">
         <div class="ddl-field">
-          <label for="f-course">课程名称 *</label>
-          <input id="f-course" v-model="form.course" type="text" maxlength="60" placeholder="例如：线性代数" required />
-        </div>
-
-        <div class="ddl-field">
-          <label for="f-class">教学班</label>
-          <input id="f-class" v-model="form.className" type="text" maxlength="30" placeholder="例如：01班" />
-        </div>
-
-        <div class="ddl-field">
-          <label for="f-teacher">任课教师</label>
-          <input id="f-teacher" v-model="form.teacher" type="text" maxlength="30" placeholder="例如：张老师" />
-        </div>
-
-        <div class="ddl-field">
           <label for="f-title">事项名称 *</label>
-          <input id="f-title" v-model="form.title" type="text" maxlength="80" placeholder="例如：期中大作业" required />
+          <input id="f-title" v-model="form.title" type="text" maxlength="80" placeholder="例如：体测预约 / 期中大作业" required />
+        </div>
+
+        <div class="ddl-field">
+          <label for="f-category">分类</label>
+          <select id="f-category" v-model="form.category">
+            <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+          </select>
         </div>
 
         <div class="ddl-field">
@@ -349,9 +589,58 @@ async function handleSubmit() {
           </div>
         </div>
 
+        <template v-if="form.category === '课程'">
+          <div class="ddl-field">
+            <label for="f-course-code">课程编号（推荐填写）</label>
+            <input
+              id="f-course-code"
+              v-model="form.courseCode"
+              type="text"
+              maxlength="24"
+              list="ddl-course-code-suggestions"
+              placeholder="例如：04830050"
+            />
+            <datalist id="ddl-course-code-suggestions">
+              <option
+                v-for="c in knownCourses.filter((x) => x.courseCode)"
+                :key="c.courseCode"
+                :value="c.courseCode"
+              >
+                {{ c.course }}
+              </option>
+            </datalist>
+          </div>
+
+          <div class="ddl-field">
+            <label for="f-course">关联课程 *</label>
+            <input
+              id="f-course"
+              v-model="form.course"
+              type="text"
+              maxlength="60"
+              list="ddl-course-suggestions"
+              placeholder="例如：数据结构与算法"
+              required
+            />
+            <datalist id="ddl-course-suggestions">
+              <option v-for="c in knownCourses" :key="`${c.courseCode}-${c.course}`" :value="c.course" />
+            </datalist>
+          </div>
+
+          <div class="ddl-field">
+            <label for="f-class">教学班（选填）</label>
+            <input id="f-class" v-model="form.className" type="text" maxlength="30" placeholder="例如：01班" />
+          </div>
+
+          <div class="ddl-field">
+            <label for="f-teacher">任课教师（选填）</label>
+            <input id="f-teacher" v-model="form.teacher" type="text" maxlength="30" placeholder="例如：张老师" />
+          </div>
+        </template>
+
         <div class="ddl-field">
           <label for="f-location">地点 / 提交方式</label>
-          <input id="f-location" v-model="form.location" type="text" maxlength="80" placeholder="例如：教学网 / 二教 101" />
+          <input id="f-location" v-model="form.location" type="text" maxlength="80" placeholder="例如：教学网 / 校内问卷" />
         </div>
 
         <div class="ddl-field">
@@ -383,20 +672,33 @@ async function handleSubmit() {
     <div v-if="filteredItems.length > 0" class="ddl-list">
       <div
         v-for="(item, idx) in filteredItems"
-        :key="item.id || `${item.course}-${item.title}-${item.due}-${idx}`"
+        :key="item.id || `${item.category}-${item.courseCode}-${item.course}-${item.title}-${item.due}-${idx}`"
         class="ddl-card"
         :class="{ 'is-expired': getCountdownInfo(item).expired }"
       >
         <div class="ddl-card-main">
           <div class="ddl-card-header">
-            <span class="ddl-course-tag">{{ item.course }} · {{ classLabel(item) }}</span>
+            <span class="ddl-course-tag">{{ badgeLabel(item) }}</span>
             <span class="ddl-type-tag">{{ item.type }}</span>
           </div>
-          <a v-if="item.link" class="ddl-title" :href="withBase(item.link)">{{ item.title }}</a>
+          <a
+            v-if="resolveCourseLink(item)"
+            class="ddl-title"
+            :href="withBase(resolveCourseLink(item))"
+          >
+            {{ item.title }}
+          </a>
           <span v-else class="ddl-title ddl-title-static">{{ item.title }}</span>
-          <div v-if="item.location || item.note" class="ddl-meta">
+          <div v-if="item.location || item.note || resolveCourseLink(item)" class="ddl-meta">
             <span v-if="item.location">📍 {{ item.location }}</span>
             <span v-if="item.note">📝 {{ item.note }}</span>
+            <a
+              v-if="resolveCourseLink(item)"
+              class="ddl-course-link"
+              :href="withBase(resolveCourseLink(item))"
+            >
+              课程资料 →
+            </a>
           </div>
         </div>
 

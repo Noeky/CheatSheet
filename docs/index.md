@@ -9,8 +9,11 @@ hero:
       text: 浏览学习资料
       link: /study/
     - theme: alt
-      text: 上传资料 / DDL
+      text: 上传学习资料
       link: https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml
+    - theme: alt
+      text: 添加 DDL
+      link: /ddl?add=1
 
 features:
   - icon: 📚

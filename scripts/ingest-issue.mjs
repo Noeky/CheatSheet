@@ -6,10 +6,13 @@ import matter from 'gray-matter';
 const ROOT_DIR = process.cwd();
 const STUDY_DIR = path.join(ROOT_DIR, 'docs', 'study');
 const SITE_BASE_URL = 'https://noeky.github.io/CheatSheet';
+const COURSE_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/;
 
 const KNOWN_LABELS = {
-  semester: '学期标识',
+  course_code: '课程编号',
   course: '课程名称',
+  semester: '学期标识（选填）',
+  semester_legacy: '学期标识',
   course_slug: '课程目录名（英文或拼音，选填）',
   class_name: '教学班（选填，公共资料可留空）',
   teacher: '任课教师（选填，公共资料可留空）',
@@ -44,6 +47,15 @@ function sanitizeAsciiSlug(input) {
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function normalizeCourseCode(raw) {
+  const cleaned = String(raw || '').trim().toUpperCase();
+  if (!cleaned) return '';
+  if (!COURSE_CODE_RE.test(cleaned)) {
+    throw new Error(`课程编号格式无效："${raw}"，需为 3-24 位字母、数字、下划线或连字符（如 04830050）`);
+  }
+  return cleaned;
 }
 
 function loadInput() {
@@ -117,56 +129,42 @@ function validateDue(due) {
   throw new Error(`DDL 截止时间格式无效："${trimmed}"，请使用 YYYY-MM-DD 或 YYYY-MM-DD HH:mm`);
 }
 
-function resolveCourseDir(semester, courseName, requestedSlug) {
-  const semesterDir = path.join(STUDY_DIR, semester);
-  if (fs.existsSync(semesterDir)) {
-    const dirs = fs
-      .readdirSync(semesterDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'));
-
-    for (const d of dirs) {
-      const indexPath = path.join(semesterDir, d.name, 'index.md');
-      if (!fs.existsSync(indexPath)) continue;
-      try {
-        const parsed = matter(fs.readFileSync(indexPath, 'utf8'));
-        if (String(parsed.data?.course || '').trim() === courseName) {
-          return d.name;
-        }
-      } catch {
-        // ignore invalid file
-      }
-    }
-  }
-
-  const cleanRequested = sanitizeAsciiSlug(requestedSlug);
-  if (cleanRequested) {
-    return cleanRequested;
-  }
-  return `course-${shortHash(courseName)}`;
-}
-
-function ensureCourseIndex({ semester, courseSlug, courseName }) {
-  const courseDir = path.join(STUDY_DIR, semester, courseSlug);
+function ensureCourseIndex({ courseCode, courseName, semester }) {
+  const courseDir = path.join(STUDY_DIR, courseCode);
   fs.mkdirSync(courseDir, { recursive: true });
   const indexPath = path.join(courseDir, 'index.md');
 
   if (!fs.existsSync(indexPath)) {
     const frontmatter = {
-      course: courseName,
-      semester
+      courseCode,
+      course: courseName
     };
-    const body = [
+    if (semester) frontmatter.semester = semester;
+
+    const bodyLines = [
       '',
       `# ${courseName}`,
       '',
-      `- **开课学期**：${semester}`,
-      '',
-      '## 教学班列表',
-      '',
-      '## 学习资料与分享',
-      ''
-    ].join('\n');
-    fs.writeFileSync(indexPath, matter.stringify(body, frontmatter), 'utf8');
+      `- **课程编号**：\`${courseCode}\``
+    ];
+    if (semester) bodyLines.push(`- **记录学期**：${semester}`);
+    bodyLines.push('', '## 教学班列表', '', '## 学习资料与分享', '');
+
+    fs.writeFileSync(indexPath, matter.stringify(bodyLines.join('\n'), frontmatter), 'utf8');
+  } else {
+    const parsed = matter(fs.readFileSync(indexPath, 'utf8'));
+    let changed = false;
+    if (!parsed.data.courseCode) {
+      parsed.data.courseCode = courseCode;
+      changed = true;
+    }
+    if (!parsed.data.course) {
+      parsed.data.course = courseName;
+      changed = true;
+    }
+    if (changed) {
+      fs.writeFileSync(indexPath, matter.stringify(parsed.content, parsed.data), 'utf8');
+    }
   }
 
   return indexPath;
@@ -264,15 +262,18 @@ function main() {
   const issue = loadInput();
   const fields = parseIssueForm(issue.body);
 
-  const semester = sanitizeAsciiSlug(fields.semester);
-  if (!semester || !/^[a-z0-9-]+$/.test(semester)) {
-    throw new Error(`学期标识无效："${fields.semester || ''}"，仅允许小写字母、数字和连字符（如 2026-fall）`);
+  const courseCode = normalizeCourseCode(fields.course_code);
+  if (!courseCode) {
+    throw new Error('课程编号不能为空');
   }
 
   const courseName = String(fields.course || '').trim();
   if (!courseName) {
     throw new Error('课程名称不能为空');
   }
+
+  const rawSemester = fields.semester || fields.semester_legacy || '';
+  const semester = rawSemester ? sanitizeAsciiSlug(rawSemester) : '';
 
   const materials = String(fields.materials || '').trim();
   const ddlTitle = String(fields.ddl_title || '').trim();
@@ -289,7 +290,7 @@ function main() {
 
   const hasDdl = Boolean(ddlTitle && ddlDue);
   if (!materials && !hasDdl) {
-    throw new Error('「学习资料」与「DDL 信息」不能同时为空');
+    throw new Error('「学习资料」不能为空');
   }
 
   let className = String(fields.class_name || '').trim();
@@ -299,12 +300,11 @@ function main() {
     className = '公共/统一要求';
   }
 
-  const courseSlug = resolveCourseDir(semester, courseName, fields.course_slug);
-  const indexPath = ensureCourseIndex({ semester, courseSlug, courseName });
+  const indexPath = ensureCourseIndex({ courseCode, courseName, semester });
   const courseDir = path.dirname(indexPath);
 
   let targetFilePath = indexPath;
-  let pagePath = `/study/${semester}/${courseSlug}/`;
+  let pagePath = `/study/${courseCode}/`;
   const actions = [];
 
   if (isClassScoped) {
@@ -315,24 +315,28 @@ function main() {
     if (fs.existsSync(classPath)) {
       parsed = matter(fs.readFileSync(classPath, 'utf8'));
     } else {
+      const fm = {
+        courseCode,
+        course: courseName,
+        className,
+        teacher,
+        ddls: []
+      };
+      if (semester) fm.semester = semester;
+
       parsed = {
-        data: {
-          course: courseName,
-          semester,
-          className,
-          teacher,
-          ddls: []
-        },
+        data: fm,
         content: [
           '',
           `# ${courseName}（${classLabel}）`,
           '',
+          `- **课程编号**：\`${courseCode}\``,
           `- **任课教师**：${teacher || '未指定'}`,
           `- **教学班**：${className || '未指定'}`,
           '',
           '## 本班近期 DDL',
           '',
-          '<DdlDashboard :course-filter="$frontmatter.course" />',
+          '<DdlDashboard :course-code-filter="$frontmatter.courseCode" :course-filter="$frontmatter.course" />',
           '',
           '## 本班资料与笔记',
           ''
@@ -342,8 +346,9 @@ function main() {
     }
 
     const data = parsed.data || {};
+    data.courseCode = data.courseCode || courseCode;
     data.course = data.course || courseName;
-    data.semester = data.semester || semester;
+    if (semester && !data.semester) data.semester = semester;
     if (className && !data.className) data.className = className;
     if (teacher && !data.teacher) data.teacher = teacher;
     if (!Array.isArray(data.ddls)) data.ddls = [];
@@ -362,8 +367,6 @@ function main() {
         if (ddlNote) entry.note = ddlNote;
         data.ddls.push(entry);
         actions.push(`新增 DDL：${ddlTitle}（${ddlDue}）`);
-      } else {
-        actions.push(`DDL 已存在，跳过重复添加：${ddlTitle}（${ddlDue}）`);
       }
     }
 
@@ -381,7 +384,7 @@ function main() {
     fs.writeFileSync(classPath, matter.stringify(nextBody, data), 'utf8');
     ensureClassLinkInCourseIndex(indexPath, classSlug, classLabel);
     targetFilePath = classPath;
-    pagePath = `/study/${semester}/${courseSlug}/classes/${classSlug}`;
+    pagePath = `/study/${courseCode}/classes/${classSlug}`;
   } else {
     const parsed = matter(fs.readFileSync(indexPath, 'utf8'));
     const block = formatMaterialEntry({
@@ -398,6 +401,7 @@ function main() {
   const repoFile = toPosix(path.relative(ROOT_DIR, targetFilePath));
   const summary = {
     issueNumber: issue.number,
+    courseCode,
     course: courseName,
     semester,
     repoFile,

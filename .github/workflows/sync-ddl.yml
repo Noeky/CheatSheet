@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'data/ddls.json'
       - 'docs/study/**'
       - 'scripts/sync-ddl.mjs'
   schedule:
