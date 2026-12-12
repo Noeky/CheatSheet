@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import albumConfig from '../../../gallery/albums.json';
 
 interface AlbumItem {
+  id?: string;
+  slug?: string;
   title: string;
   date?: string;
   location?: string;
@@ -14,6 +16,15 @@ interface AlbumItem {
 
 const rawAlbums = (albumConfig?.albums ?? []) as AlbumItem[];
 const netdiskHome = albumConfig?.defaultNetdiskHome || 'https://disk.pku.edu.cn/';
+
+function albumAnchorId(album: AlbumItem, idx: number): string {
+  const raw = String(album?.id || album?.slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return raw ? `album-${raw}` : `album-${idx + 1}`;
+}
 
 function isSafeHttpUrl(url: unknown): url is string {
   if (typeof url !== 'string') return false;
@@ -30,6 +41,7 @@ const validAlbums = computed(() =>
     <div v-if="validAlbums.length > 0" class="gallery-grid">
       <article
         v-for="(album, idx) in validAlbums"
+        :id="albumAnchorId(album, idx)"
         :key="`${album.title}-${idx}`"
         class="gallery-card"
       >

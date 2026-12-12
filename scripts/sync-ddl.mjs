@@ -484,17 +484,7 @@ function buildCourseSidebarGroup(courseDir, urlPrefix, defaultCode) {
 }
 
 function buildStudySidebar() {
-  const sidebar = [
-    {
-      text: '学习资料',
-      items: [
-        { text: '资料首页', link: '/study/' },
-        { text: 'DDL 看板', link: '/ddl' }
-      ]
-    }
-  ];
-
-  if (!fs.existsSync(STUDY_DIR)) return sidebar;
+  if (!fs.existsSync(STUDY_DIR)) return [];
 
   const topDirs = fs
     .readdirSync(STUDY_DIR, { withFileTypes: true })
@@ -514,9 +504,11 @@ function buildStudySidebar() {
     }
   }
 
+  const courseGroups = [];
+
   if (directCourseGroups.length > 0) {
     directCourseGroups.sort((a, b) => a.text.localeCompare(b.text, 'zh-CN'));
-    sidebar.push({
+    courseGroups.push({
       text: '课程列表',
       collapsed: false,
       items: directCourseGroups
@@ -543,7 +535,7 @@ function buildStudySidebar() {
     }
 
     if (semesterItems.length > 0) {
-      sidebar.push({
+      courseGroups.push({
         text: formatSemesterLabel(semester),
         collapsed: false,
         items: semesterItems
@@ -551,7 +543,61 @@ function buildStudySidebar() {
     }
   }
 
-  return sidebar;
+  if (courseGroups.length === 0) return [];
+
+  return [
+    {
+      text: '学习资料',
+      items: [{ text: '全部课程', link: '/study/' }]
+    },
+    ...courseGroups
+  ];
+}
+
+function albumAnchorId(album, idx) {
+  const raw = String(album?.id || album?.slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return raw ? `album-${raw}` : `album-${idx + 1}`;
+}
+
+function buildGallerySidebar() {
+  const albumsPath = path.join(DOCS_DIR, 'gallery', 'albums.json');
+  if (!fs.existsSync(albumsPath)) return [];
+
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(albumsPath, 'utf8'));
+  } catch (err) {
+    console.warn(`[sync-ddl] 读取 docs/gallery/albums.json 失败: ${err.message}`);
+    return [];
+  }
+
+  const rawAlbums = Array.isArray(parsed?.albums) ? parsed.albums : [];
+  const validAlbums = rawAlbums.filter(
+    (album) =>
+      album &&
+      album.title &&
+      typeof album.netdiskUrl === 'string' &&
+      /^https?:\/\/\S+$/i.test(album.netdiskUrl.trim())
+  );
+
+  if (validAlbums.length === 0) return [];
+
+  return [
+    {
+      text: '活动相册',
+      items: [
+        { text: '全部相册', link: '/gallery/' },
+        ...validAlbums.map((album, idx) => ({
+          text: String(album.title).trim(),
+          link: `/gallery/#${albumAnchorId(album, idx)}`
+        }))
+      ]
+    }
+  ];
 }
 
 function getBeijingTodayStartMs(nowMs) {
@@ -685,9 +731,12 @@ function main() {
   const sidebar = buildStudySidebar();
   fs.writeFileSync(path.join(DATA_DIR, 'study-sidebar.json'), JSON.stringify(sidebar, null, 2) + '\n', 'utf8');
 
+  const gallerySidebar = buildGallerySidebar();
+  fs.writeFileSync(path.join(DATA_DIR, 'gallery-sidebar.json'), JSON.stringify(gallerySidebar, null, 2) + '\n', 'utf8');
+
   updateReadme(items);
   console.log(
-    `[sync-ddl] 同步完成：共 ${items.length} 条 DDL，${courseIndex.length} 条课程/教学班索引，${sidebar.length} 个侧边栏分组。`
+    `[sync-ddl] 同步完成：共 ${items.length} 条 DDL，${courseIndex.length} 条课程/教学班索引，${sidebar.length} 个学习侧边栏分组，${gallerySidebar.length} 个相册侧边栏分组。`
   );
 }
 

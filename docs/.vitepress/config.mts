@@ -4,25 +4,23 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const studySidebarPath = path.resolve(__dirname, 'data', 'study-sidebar.json');
 
-function loadStudySidebar() {
+function loadSidebarFile(filename: string) {
   try {
-    const raw = fs.readFileSync(studySidebarPath, 'utf8');
+    const filePath = path.resolve(__dirname, 'data', filename);
+    const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return [
-      {
-        text: '学习资料',
-        items: [
-          { text: '资料首页', link: '/study/' },
-          { text: 'DDL 看板', link: '/ddl' }
-        ]
-      }
-    ];
+    return [];
   }
 }
+
+const studySidebar = loadSidebarFile('study-sidebar.json');
+const gallerySidebar = loadSidebarFile('gallery-sidebar.json');
+const sidebarConfig: Record<string, unknown> = {};
+if (studySidebar.length > 0) sidebarConfig['/study/'] = studySidebar;
+if (gallerySidebar.length > 0) sidebarConfig['/gallery/'] = gallerySidebar;
 
 export default defineConfig({
   lang: 'zh-CN',
@@ -47,34 +45,7 @@ export default defineConfig({
       { text: '意见建议', link: '/feedback/' }
     ],
 
-    sidebar: {
-      '/study/': loadStudySidebar(),
-      '/notices/': [
-        {
-          text: '重要通知',
-          items: [
-            { text: '全部通知', link: '/notices/' },
-            { text: '班级共享资料库启用说明', link: '/notices/2026-12-welcome' }
-          ]
-        }
-      ],
-      '/gallery/': [
-        {
-          text: '班级相册',
-          items: [
-            { text: '相册列表', link: '/gallery/' }
-          ]
-        }
-      ],
-      '/feedback/': [
-        {
-          text: '意见建议',
-          items: [
-            { text: '反馈与投稿', link: '/feedback/' }
-          ]
-        }
-      ]
-    },
+    sidebar: sidebarConfig,
 
     search: {
       provider: 'local',

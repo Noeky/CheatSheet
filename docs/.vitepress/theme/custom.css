@@ -674,3 +674,12 @@
 .course-action.primary {
   color: var(--vp-c-brand-1);
 }
+
+.gallery-card {
+  scroll-margin-top: 84px;
+}
+
+.gallery-card:target {
+  border-color: var(--vp-c-brand-1);
+  box-shadow: 0 0 0 2px var(--vp-c-brand-soft);
+}
