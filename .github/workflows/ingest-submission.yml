@@ -1,0 +1,131 @@
+name: Auto-ingest approved study submission
+
+on:
+  issues:
+    types:
+      - labeled
+
+jobs:
+  ingest:
+    if: >-
+      github.event.label.name == 'approved' &&
+      contains(github.event.issue.labels.*.name, 'submission')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ingest Issue into study docs
+        id: ingest
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node scripts/ingest-issue.mjs
+
+      - name: Sync DDL index and README
+        run: npm run sync
+
+      - name: Check publishable content
+        run: npm run check:publish
+
+      - name: Verify VitePress build
+        run: npm run docs:build
+
+      - name: Commit and push updated study files
+        run: |
+          if [ -z "$(git status --porcelain docs/study README.md)" ]; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/study README.md
+          git commit -m "feat(study): ingest submission #${{ github.event.issue.number }} [skip ci]"
+          git push
+
+      - name: Comment and close Issue on success
+        if: success()
+        uses: actions/github-script@v7
+        env:
+          PAGE_URL: ${{ steps.ingest.outputs.page_url }}
+          REPO_FILE: ${{ steps.ingest.outputs.repo_file }}
+          CHANGED_SUMMARY: ${{ steps.ingest.outputs.changed_summary }}
+        with:
+          script: |
+            const pageUrl = process.env.PAGE_URL;
+            const repoFile = process.env.REPO_FILE;
+            const summary = process.env.CHANGED_SUMMARY;
+            const body = [
+              '✅ **已审核通过并自动入库！**',
+              '',
+              `- **处理摘要**：${summary || '已更新学习资料'}`,
+              `- **仓库文件**：\`${repoFile}\``,
+              `- **在线页面**：${pageUrl} （正在自动部署，约 1 分钟后生效）`,
+              '',
+              '感谢分享！'
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
+
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              state: 'closed',
+              state_reason: 'completed'
+            });
+
+      - name: Report failure and remove approved label
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+            try {
+              await github.rest.issues.removeLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                name: 'approved'
+              });
+            } catch (err) {
+              core.warning(`Failed to remove approved label: ${err.message}`);
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `❌ **自动入库失败**，请检查表单字段格式（例如学期标识或 DDL 时间格式 \`YYYY-MM-DD HH:mm\`）或查看运行日志：${runUrl}`
+            });
+
+  deploy:
+    needs: ingest
+    if: success()
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml

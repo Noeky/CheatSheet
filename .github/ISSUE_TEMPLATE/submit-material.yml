@@ -1,47 +1,98 @@
-name: 📚 免 Git 投稿：学习资料 / 班级图片 / DDL 更新
-description: 不会用 Git 也没关系，填写此表单即可提交课程资料、北大网盘链接或教学班 DDL
-title: "[资料/DDL投稿] "
+name: 📚 免 PR 上传学习资料 / 教学班 DDL
+description: 不会用 Git / PR 也没关系：直接拖拽 PDF/PPT 或粘贴北大网盘链接、填写 DDL，审核后自动上线到网站
+title: "[资料投稿] "
 labels: ["submission"]
 body:
   - type: markdown
     attributes:
       value: |
-        欢迎投稿学习资料、教学班 DDL 或班级相册网盘链接！
-        - 如果文件超过 **10 MB** 或属于班级活动原图，请先上传至 **北大网盘** 后把分享链接贴在下方。
-        - 本仓库为 **公开仓库**，请勿填写个人隐私或未授权的受版权保护内容。
-  - type: dropdown
-    id: kind
+        ### 免 PR 自动入库说明
+        - 可以直接在下方「学习资料」输入框**拖拽上传 PDF / PPT / 笔记 / 压缩包**（GitHub 会自动托管附件链接），也可以粘贴**北大网盘链接**或文字笔记。
+        - 维护同学核对无隐私/版权问题并添加 `approved` 标签后，系统会自动建好课程页面、更新 DDL 看板并重新发布网站！
+        - 本仓库为 **公开仓库**，严禁上传个人隐私或侵权整本教材。
+
+  - type: input
+    id: semester
     attributes:
-      label: 投稿类型
-      options:
-        - 新增或更新教学班 DDL（大作业/实验/考试时间）
-        - 分享课程学习资料 / 北大网盘链接
-        - 补充班级活动相册网盘链接
+      label: 学期标识
+      description: 请按「年份-学期」填写，例如 2026-fall、2027-spring、2026-summer
+      placeholder: "2026-fall"
+      value: "2026-fall"
     validations:
       required: true
+
   - type: input
     id: course
     attributes:
-      label: 课程名称（或活动名称）
-      placeholder: 例如：数据结构与算法 / 2026 秋季飞盘活动
+      label: 课程名称
+      description: 请填写课程中文全称，同一门课请尽量保持名称一致，方便归类到同一课程下
+      placeholder: 例如：数据结构与算法
     validations:
       required: true
+
   - type: input
-    id: class_info
+    id: course_slug
     attributes:
-      label: 学期与教学班 / 任课教师（如为相册可填“不适用”）
-      placeholder: 例如：2026 秋季 · 01班 · 张老师
+      label: 课程目录名（英文或拼音，选填）
+      description: 仅支持小写字母、数字和连字符（如 dsa、linear-algebra）；如果该课程已存在或不清楚怎么填，留空即可自动匹配/生成
+      placeholder: 例如：linear-algebra
+
+  - type: input
+    id: class_name
+    attributes:
+      label: 教学班（选填，公共资料可留空）
+      description: 如果提交的是某个教学班专属的资料或 DDL，请填写班号
+      placeholder: 例如：01班
+
+  - type: input
+    id: teacher
+    attributes:
+      label: 任课教师（选填，公共资料可留空）
+      description: 配合教学班填写，方便同班同学筛选
+      placeholder: 例如：张老师
+
   - type: textarea
-    id: content
+    id: materials
     attributes:
-      label: 资料链接 / DDL 详情 / 文字笔记
-      description: 若提交 DDL，请写明「事项名称 + 类型 + 截止时间（精确到分）+ 地点/提交方式」。
+      label: 学习资料（可直接拖拽文件上传，或粘贴北大网盘链接与笔记）
+      description: 支持直接拖拽文件到此文本框中，或粘贴北大网盘分享链接（可注明校内可见 / 提取码在群内）及 Markdown 笔记内容；如果只更新 DDL 可留空
       placeholder: |
-        示例：
-        - DDL：期末大作业 | 类型：大作业 | 截止：2026-12-28 23:59 | 提交方式：教学网
-        - 北大网盘链接：https://disk.pku.edu.cn/... （校内可见 / 提取码说明）
-    validations:
-      required: true
+        例如：
+        - 期末复习整理（可直接拖拽 PDF 到此处）
+        - 课程录像与课件合集（北大网盘）：https://disk.pku.edu.cn/...
+
+  - type: input
+    id: ddl_title
+    attributes:
+      label: DDL 事项名称（无 DDL 可留空）
+      placeholder: 例如：期末大作业 / 期末考试
+
+  - type: dropdown
+    id: ddl_type
+    attributes:
+      label: DDL 类型
+      options:
+        - 无
+        - 大作业
+        - 考试
+        - 平时作业
+        - 实验
+        - 其他
+      default: 0
+
+  - type: input
+    id: ddl_due
+    attributes:
+      label: DDL 截止时间（格式 YYYY-MM-DD HH:mm 或 YYYY-MM-DD）
+      description: 请按北京时间填写；无 DDL 可留空
+      placeholder: "2026-12-28 23:59"
+
+  - type: input
+    id: ddl_note
+    attributes:
+      label: DDL 地点或备注（选填）
+      placeholder: 例如：教学网提交 PDF / 二教 101
+
   - type: checkboxes
     id: checks
     attributes:

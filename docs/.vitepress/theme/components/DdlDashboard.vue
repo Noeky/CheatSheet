@@ -197,11 +197,13 @@ const filteredItems = computed(() => {
     </div>
 
     <div v-else class="ddl-empty">
-      <p>当前筛选条件下暂无 DDL。</p>
       <p>
-        欢迎查看
-        <a :href="withBase('/guide/contributing')">贡献指南</a>
-        补充你所在课程与教学班的大作业或考试时间。
+        当前暂无 DDL，
+        <a
+          href="https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml"
+          target="_blank"
+          rel="noopener noreferrer"
+        >点此补充</a>。
       </p>
     </div>
   </div>

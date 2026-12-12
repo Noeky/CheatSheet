@@ -3,56 +3,42 @@ layout: home
 
 hero:
   name: 班级共享资料库
-  text: 学习资料 · 分班 DDL · 通知与相册
-  tagline: 北大课程一课多班的作业/考试时间、复习资料、重要通知与班级记忆，一处汇总、全文可搜。
+  tagline: 学习资料、分班 DDL、重要通知与班级相册。
   actions:
     - theme: brand
       text: 浏览学习资料
       link: /study/
     - theme: alt
-      text: 查看全部 DDL
-      link: /ddl
-    - theme: alt
-      text: 零基础上传资料
-      link: /guide/contributing
+      text: 上传资料 / DDL
+      link: https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml
 
 features:
   - icon: 📚
-    title: 学习资料（按课程与教学班）
-    details: 同一门课不同老师、不同教学班分开记录讲义、复习重点、大作业截止时间与考试安排。
+    title: 学习资料
+    details: 按课程与教学班整理讲义、复习笔记、往年题和考试/大作业时间。
     link: /study/
-    linkText: 进入学习资料
-  - icon: ⏰
-    title: 交互式 DDL 看板
-    details: 自动汇总所有教学班的作业、实验与考试时间，支持按课程、老师和类型筛选与倒计时提醒。
-    link: /ddl
-    linkText: 打开 DDL 看板
+    linkText: 进入资料
   - icon: 📢
     title: 重要通知
-    details: 汇总班级重要日程、学业提醒与活动通知（公开仓库版本已作隐私脱敏处理）。
+    details: 集中查看班级事务、日程安排与学业提醒。
     link: /notices/
-    linkText: 查看重要通知
+    linkText: 查看通知
   - icon: 📷
     title: 班级相册
-    details: 留存飞盘等班级活动精彩瞬间与北大网盘原图入口，兼具浏览便利与隐私保护。
+    details: 班级活动照片托管在北大网盘，点击即可直达查看。
     link: /gallery/
-    linkText: 浏览班级相册
+    linkText: 打开相册
   - icon: 💬
-    title: 意见建议与免 Git 投稿
-    details: 不会 Git 也能参与：通过 GitHub Issue 表单即可反馈建议、补充 DDL 或分享网盘资料。
+    title: 意见建议
+    details: 有什么想法、想找某门课资料或发现错误，直接在线留言即可。
     link: /feedback/
-    linkText: 提交意见建议
-  - icon: ☁️
-    title: GitHub + 北大网盘协同
-    details: 文字笔记、DDL 与索引放 GitHub 实现版本管理与搜索；大文件与高清原图存北大网盘避免仓库膨胀。
-    link: /guide/contributing
-    linkText: 阅读协作规范
+    linkText: 去反馈
 ---
 
 <div class="ddl-home-section">
   <div class="ddl-home-header">
-    <h2>📅 近期即将截止（Top 6）</h2>
-    <a href="./ddl">查看完整 DDL 看板与筛选 →</a>
+    <h2>📅 近期 DDL</h2>
+    <a href="./ddl">查看全部 →</a>
   </div>
   <DdlDashboard :compact="true" />
 </div>

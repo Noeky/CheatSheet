@@ -164,9 +164,9 @@ function buildDdlItems() {
 function buildStudySidebar() {
   const sidebar = [
     {
-      text: '学习资料总览',
+      text: '学习资料',
       items: [
-        { text: '使用说明与目录规范', link: '/study/' },
+        { text: '资料首页', link: '/study/' },
         { text: 'DDL 看板', link: '/ddl' }
       ]
     }

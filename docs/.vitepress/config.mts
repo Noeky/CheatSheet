@@ -14,9 +14,9 @@ function loadStudySidebar() {
   } catch {
     return [
       {
-        text: '学习资料总览',
+        text: '学习资料',
         items: [
-          { text: '使用说明与目录规范', link: '/study/' },
+          { text: '资料首页', link: '/study/' },
           { text: 'DDL 看板', link: '/ddl' }
         ]
       }
@@ -27,7 +27,7 @@ function loadStudySidebar() {
 export default defineConfig({
   lang: 'zh-CN',
   title: '班级共享资料库',
-  description: '学习资料 · 课程教学班 DDL · 重要通知 · 班级相册 · 意见建议',
+  description: '学习资料 · 分班 DDL · 重要通知 · 班级相册 · 意见建议',
   base: '/CheatSheet/',
   srcExclude: ['**/_template/**', '**/_template.md'],
   lastUpdated: true,
@@ -41,11 +41,10 @@ export default defineConfig({
     nav: [
       { text: '首页', link: '/' },
       { text: '学习资料', link: '/study/' },
-      { text: 'DDL 看板', link: '/ddl' },
-      { text: '重要通知', link: '/notices/' },
-      { text: '班级相册', link: '/gallery/' },
-      { text: '意见建议', link: '/feedback/' },
-      { text: '贡献指南', link: '/guide/contributing' }
+      { text: 'DDL', link: '/ddl' },
+      { text: '通知', link: '/notices/' },
+      { text: '相册', link: '/gallery/' },
+      { text: '意见建议', link: '/feedback/' }
     ],
 
     sidebar: {
@@ -54,7 +53,7 @@ export default defineConfig({
         {
           text: '重要通知',
           items: [
-            { text: '通知总览与脱敏规范', link: '/notices/' },
+            { text: '全部通知', link: '/notices/' },
             { text: '班级共享资料库启用说明', link: '/notices/2026-12-welcome' }
           ]
         }
@@ -63,8 +62,7 @@ export default defineConfig({
         {
           text: '班级相册',
           items: [
-            { text: '相册总览与网盘入口', link: '/gallery/' },
-            { text: '零基础贡献指南', link: '/guide/contributing' }
+            { text: '相册列表', link: '/gallery/' }
           ]
         }
       ],
@@ -72,18 +70,7 @@ export default defineConfig({
         {
           text: '意见建议',
           items: [
-            { text: '反馈与建议入口', link: '/feedback/' },
-            { text: '零基础贡献指南', link: '/guide/contributing' }
-          ]
-        }
-      ],
-      '/guide/': [
-        {
-          text: '协作指南',
-          items: [
-            { text: '零基础贡献指南', link: '/guide/contributing' },
-            { text: '学习资料与 DDL 规范', link: '/study/' },
-            { text: '意见建议入口', link: '/feedback/' }
+            { text: '反馈与投稿', link: '/feedback/' }
           ]
         }
       ]
@@ -114,11 +101,6 @@ export default defineConfig({
       { icon: 'github', link: 'https://github.com/Noeky/CheatSheet' }
     ],
 
-    editLink: {
-      pattern: 'https://github.com/Noeky/CheatSheet/edit/main/docs/:path',
-      text: '在 GitHub 上编辑此页'
-    },
-
     docFooter: {
       prev: '上一页',
       next: '下一页'
@@ -129,7 +111,7 @@ export default defineConfig({
     },
 
     lastUpdated: {
-      text: '最后更新于'
+      text: '更新于'
     },
 
     returnToTopLabel: '回到顶部',
@@ -137,8 +119,7 @@ export default defineConfig({
     darkModeSwitchLabel: '主题切换',
 
     footer: {
-      message: '公开仓库：请注意保护个人隐私，大文件与原图请使用北大网盘共享。',
-      copyright: '班级共享资料库 · Built with VitePress'
+      copyright: '班级共享资料库'
     }
   }
 });

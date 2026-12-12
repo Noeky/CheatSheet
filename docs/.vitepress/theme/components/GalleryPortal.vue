@@ -71,10 +71,7 @@ const validAlbums = computed(() =>
     </div>
 
     <div v-else class="gallery-empty">
-      <p class="gallery-empty-title">当前暂无公开登记的班级相册链接</p>
-      <p class="gallery-empty-desc">
-        为保护同学肖像与隐私，班级活动照片统一托管在北大网盘（校内或密码访问），仅在此保留经授权的网盘入口。
-      </p>
+      <p class="gallery-empty-title">暂未收录相册</p>
       <div class="gallery-empty-actions">
         <a
           class="gallery-btn"
@@ -83,14 +80,6 @@ const validAlbums = computed(() =>
           rel="noopener noreferrer"
         >
           打开北大网盘 ↗
-        </a>
-        <a
-          class="gallery-btn secondary"
-          href="https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          提交相册网盘链接
         </a>
       </div>
     </div>
