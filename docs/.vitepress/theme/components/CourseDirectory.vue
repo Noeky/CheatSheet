@@ -60,6 +60,7 @@ const { adminPasscode, showAdminPrompt, adminInput, adminError, enableAdmin, exi
 const deletingCode = ref('');
 
 onMounted(async () => {
+  keyword.value = new URLSearchParams(location.search).get('course_code') || '';
   if (!apiBaseUrl) return;
   try {
     const res = await fetch(`${apiBaseUrl}/api/courses`, { signal: AbortSignal.timeout(9000) });

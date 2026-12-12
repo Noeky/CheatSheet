@@ -12,14 +12,6 @@
 | 📷 **班级相册** | 北大网盘活动照片入口 | [班级相册](https://noeky.github.io/CheatSheet/gallery/) |
 | 💬 **意见建议** | 在线反馈建议与资料需求 | [意见建议](https://noeky.github.io/CheatSheet/feedback/) |
 
-## 📅 近期 DDL（自动同步）
-
-<!-- DDL-START -->
-
-暂无未过期的 DDL，欢迎前往在线 DDL 看板点击「+ 添加 DDL」补充！
-
-<!-- DDL-END -->
-
 ---
 
 > 仓库维护者请查阅 [MAINTAINING.md](MAINTAINING.md)。

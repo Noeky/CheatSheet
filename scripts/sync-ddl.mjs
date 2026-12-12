@@ -7,11 +7,6 @@ const DOCS_DIR = path.join(ROOT_DIR, 'docs');
 const STUDY_DIR = path.join(DOCS_DIR, 'study');
 const DATA_DIR = path.join(DOCS_DIR, '.vitepress', 'data');
 const STATIC_DDL_PATH = path.join(ROOT_DIR, 'data', 'ddls.json');
-const README_PATH = path.join(ROOT_DIR, 'README.md');
-
-const DDL_START_MARKER = '<!-- DDL-START -->';
-const DDL_END_MARKER = '<!-- DDL-END -->';
-
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
@@ -402,117 +397,6 @@ function buildDdlItems(courseIndex) {
   );
 }
 
-function getBeijingTodayStartMs(nowMs) {
-  const beijingOffsetMs = 8 * 60 * 60 * 1000;
-  const beijingDate = new Date(nowMs + beijingOffsetMs);
-  const y = beijingDate.getUTCFullYear();
-  const m = beijingDate.getUTCMonth();
-  const d = beijingDate.getUTCDate();
-  return Date.UTC(y, m, d) - beijingOffsetMs;
-}
-
-function formatStatusBadge(itemTimestamp, nowMs) {
-  const diffMs = itemTimestamp - nowMs;
-  if (diffMs < 0) return '已过期';
-
-  const todayStart = getBeijingTodayStartMs(nowMs);
-  const itemDayStart = getBeijingTodayStartMs(itemTimestamp);
-  const dayDiff = Math.round((itemDayStart - todayStart) / (24 * 60 * 60 * 1000));
-
-  if (dayDiff <= 0) return '🔥 今天截止';
-  if (dayDiff <= 3) return `⚠️ 还剩 ${dayDiff} 天`;
-  return `⏳ 还剩 ${dayDiff} 天`;
-}
-
-function escapeCell(text) {
-  return String(text || '-')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, ' ')
-    .trim() || '-';
-}
-
-function formatCategoryOrCourse(item) {
-  if (item.course || item.courseCode) {
-    const title = item.courseCode && item.course
-      ? `[${item.courseCode}] ${item.course}`
-      : (item.course || item.courseCode);
-    return [title, item.teacher, item.className].filter(Boolean).join(' · ');
-  }
-  return item.category || '其他';
-}
-
-function formatItemTitle(item) {
-  const titleText = escapeCell(item.title);
-  return item.repoPath ? `[${titleText}](${item.repoPath})` : titleText;
-}
-
-function renderReadmeTable(items) {
-  const nowMs = Date.now();
-  const upcoming = items.filter((item) => item.timestamp >= nowMs);
-  const expired = items.filter((item) => item.timestamp < nowMs).slice(-5).reverse();
-
-  const lines = [];
-  if (upcoming.length > 0) {
-    lines.push('| 截止时间 | 状态 | 分类 / 关联课程 | 类型 | 事项 | 备注/地点 |');
-    lines.push('| :--- | :--- | :--- | :--- | :--- | :--- |');
-    for (const item of upcoming) {
-      const noteParts = [item.location, item.note].filter(Boolean).join('；');
-      lines.push(
-        `| ${escapeCell(item.due)} | ${formatStatusBadge(item.timestamp, nowMs)} | ${escapeCell(formatCategoryOrCourse(item))} | ${escapeCell(item.type)} | ${formatItemTitle(item)} | ${escapeCell(noteParts)} |`
-      );
-    }
-  } else {
-    lines.push('暂无未过期的 DDL，欢迎前往在线 DDL 看板点击「+ 添加 DDL」补充！');
-  }
-
-  if (expired.length > 0) {
-    lines.push('');
-    lines.push('<details>');
-    lines.push(`<summary>已过期 DDL（最近 ${expired.length} 条）</summary>`);
-    lines.push('');
-    lines.push('| 截止时间 | 分类 / 关联课程 | 类型 | 事项 | 备注/地点 |');
-    lines.push('| :--- | :--- | :--- | :--- | :--- |');
-    for (const item of expired) {
-      const noteParts = [item.location, item.note].filter(Boolean).join('；');
-      lines.push(
-        `| ${escapeCell(item.due)} | ${escapeCell(formatCategoryOrCourse(item))} | ${escapeCell(item.type)} | ${formatItemTitle(item)} | ${escapeCell(noteParts)} |`
-      );
-    }
-    lines.push('');
-    lines.push('</details>');
-  }
-
-  return lines.join('\n');
-}
-
-function updateReadme(items) {
-  if (!fs.existsSync(README_PATH)) {
-    console.warn('[sync-ddl] 未找到根目录 README.md，跳过 README DDL 表更新。');
-    return;
-  }
-
-  const content = fs.readFileSync(README_PATH, 'utf8');
-  const startIdx = content.indexOf(DDL_START_MARKER);
-  const endIdx = content.indexOf(DDL_END_MARKER);
-
-  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
-    console.warn(`[sync-ddl] README.md 中未找到有效的 ${DDL_START_MARKER} ... ${DDL_END_MARKER} 标记，跳过更新。`);
-    return;
-  }
-
-  const tableContent = renderReadmeTable(items);
-  const before = content.slice(0, startIdx + DDL_START_MARKER.length);
-  const after = content.slice(endIdx);
-  const nextContent = `${before}\n\n${tableContent}\n\n${after}`;
-
-  if (nextContent !== content) {
-    fs.writeFileSync(README_PATH, nextContent, 'utf8');
-    console.log('[sync-ddl] 已更新 README.md 中的 DDL 汇总表。');
-  } else {
-    console.log('[sync-ddl] README.md 中的 DDL 汇总表无需变更。');
-  }
-}
-
 function main() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -530,7 +414,6 @@ function main() {
   };
   fs.writeFileSync(path.join(DATA_DIR, 'ddls.json'), JSON.stringify(ddlPayload, null, 2) + '\n', 'utf8');
 
-  updateReadme(items);
   console.log(
     `[sync-ddl] 同步完成：共 ${items.length} 条 DDL，${courseIndex.length} 条课程/教学班索引。`
   );

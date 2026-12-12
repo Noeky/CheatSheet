@@ -1,10 +1,19 @@
 import { defineConfig } from 'vitepress';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   lang: 'zh-CN',
   title: '班级共享资料库',
   description: '北京大学工学院2024级2班',
   base: '/CheatSheet/',
+  // Keep VitePress's index, navbar button and shortcuts. Only replace its results dialog.
+  vite: {
+    resolve: {
+      alias: {
+        './VPLocalSearchBox.vue': fileURLToPath(new URL('./theme/components/SiteSearch.vue', import.meta.url))
+      }
+    }
+  },
   srcExclude: ['**/_template/**', '**/_template.md'],
   lastUpdated: false,
 
@@ -46,15 +55,6 @@ export default defineConfig({
           button: {
             buttonText: '搜索全站',
             buttonAriaLabel: '搜索'
-          },
-          modal: {
-            noResultsText: '未找到相关结果',
-            resetButtonTitle: '清除查询条件',
-            footer: {
-              selectText: '选择',
-              navigateText: '切换',
-              closeText: '关闭'
-            }
           }
         }
       }

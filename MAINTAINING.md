@@ -97,7 +97,7 @@ teacher: 张老师
 ```bash
 npm install
 npm test               # 在临时目录和内存 KV 中验证投稿、课程与 DDL
-npm run sync           # 扫描 DDL、生成课程索引与 README 汇总表
+npm run sync           # 扫描 DDL、生成课程索引与站点日程数据
 npm run check:publish  # 检查正式页面是否残留占位符
 npm run docs:dev       # 本地预览站点
 npm run docs:build     # 构建生产静态页面
