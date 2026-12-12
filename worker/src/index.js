@@ -134,7 +134,7 @@ async function recordAuthFailure(request, env) {
   await env.CLASS_KV.put(key, String(count + 1), { expirationTtl: 3600 });
 }
 
-async function verifyWritePasscode(request, inputPasscode, env, corsHeaders) {
+async function verifyClassPasscode(request, inputPasscode, env, corsHeaders) {
   const classPasscode = String(env.CLASS_PASSCODE || '');
   const adminPasscode = String(env.ADMIN_PASSCODE || '');
   if (!classPasscode && !adminPasscode) {
@@ -196,6 +196,25 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
+    const album = /^\/api\/albums\/([a-z0-9-]{1,64})\/access$/.exec(pathname);
+    if (album && request.method === 'POST') {
+      const headers = { ...corsHeaders, 'Cache-Control': 'private, no-store' };
+      const body = await request.json().catch(() => null);
+      if (typeof body?.passcode !== 'string' || !body.passcode.trim()) {
+        return jsonResponse({ error: '请输入班级口令' }, 400, headers);
+      }
+      const denied = await verifyClassPasscode(request, body.passcode, env, headers);
+      if (denied) return denied;
+      const record = await env.CLASS_KV.get('album:' + album[1], 'json');
+      if (!record?.code?.trim() || !/^https:\/\/disk\.pku\.edu\.cn\/link\/[A-Za-z0-9_-]+$/.test(record.url)) {
+        return jsonResponse({ error: '相册尚未开放，请联系班级管理员' }, 404, headers);
+      }
+      if (!(Date.parse(record.expiresAt) > Date.now())) {
+        return jsonResponse({ error: '分享已过期，请联系班级管理员' }, 410, headers);
+      }
+      return jsonResponse({ url: record.url, code: record.code }, 200, headers);
+    }
+
     if (request.method === 'GET' && pathname === '/api/courses') {
       const items = (await env.CLASS_KV.get('courses', 'json')) || [];
       return jsonResponse({ items }, 200, corsHeaders);
@@ -209,7 +228,7 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = await verifyWritePasscode(request, String(body?.passcode || ''), env, corsHeaders);
+      const authError = await verifyClassPasscode(request, String(body?.passcode || ''), env, corsHeaders);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);
@@ -294,7 +313,7 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = await verifyWritePasscode(request, String(body?.passcode || ''), env, corsHeaders);
+      const authError = await verifyClassPasscode(request, String(body?.passcode || ''), env, corsHeaders);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);

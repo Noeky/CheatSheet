@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Icon from './Icon.vue';
+import AlbumAccess from './AlbumAccess.vue';
 import { computed } from 'vue';
 import albumConfig from '../../../gallery/albums.json';
 
@@ -12,7 +13,8 @@ interface AlbumItem {
   description?: string;
   tags?: string[];
   accessNote?: string;
-  netdiskUrl: string;
+  protected?: boolean;
+  netdiskUrl?: string;
 }
 
 const rawAlbums = (albumConfig?.albums ?? []) as AlbumItem[];
@@ -33,7 +35,9 @@ function isSafeHttpUrl(url: unknown): url is string {
 }
 
 const validAlbums = computed(() =>
-  rawAlbums.filter((item) => item && item.title && isSafeHttpUrl(item.netdiskUrl))
+  rawAlbums.filter(item => item?.title && (item.protected
+    ? /^[a-z0-9-]{1,64}$/.test(item.id || '')
+    : isSafeHttpUrl(item.netdiskUrl)))
 );
 </script>
 
@@ -71,7 +75,8 @@ const validAlbums = computed(() =>
         </div>
 
         <div class="gallery-card-footer">
-          <a
+          <AlbumAccess v-if="album.protected && album.id" :id="album.id" />
+          <a v-else-if="album.netdiskUrl"
             class="gallery-btn"
             :href="album.netdiskUrl.trim()"
             target="_blank"

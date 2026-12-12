@@ -5,6 +5,7 @@
   "type": "module",
   "description": "班级共享资料库：学习资料、课程教学班 DDL 看板、重要通知、班级相册与意见建议",
   "scripts": {
+    "album:sync": "node scripts/sync-album.mjs",
     "test": "node --test scripts/flows.test.mjs",
     "sync": "node scripts/sync-ddl.mjs",
     "check:publish": "node scripts/check-publish.mjs",

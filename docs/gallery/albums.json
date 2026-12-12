@@ -1,4 +1,11 @@
 {
   "defaultNetdiskHome": "https://disk.pku.edu.cn/",
-  "albums": []
+  "albums": [
+    {
+      "id": "frisbee",
+      "title": "飞盘活动",
+      "protected": true,
+      "accessNote": "分享有效期至 2028 年 9 月 1 日 00:00（北京时间）"
+    }
+  ]
 }

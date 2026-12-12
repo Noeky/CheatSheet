@@ -6,8 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import worker from '../worker/src/index.js';
 
-function mockService() {
-  const db = new Map();
+function mockService(db = new Map()) {
   const env = {
     CLASS_PASSCODE: 'class-test',
     ADMIN_PASSCODE: 'admin-test',
@@ -24,6 +23,29 @@ function mockService() {
     body: body && JSON.stringify({ passcode: env.CLASS_PASSCODE, ...body })
   }), env);
 }
+
+test('相册只在口令验证通过后返回有效链接和提取码，禁止缓存', async () => {
+  const db = new Map();
+  const request = mockService(db);
+  const path = 'albums/demo/access';
+  const record = { code: '0001', url: 'https://disk.pku.edu.cn/link/demo', expiresAt: '2099-01-01T00:00:00Z' };
+  assert.equal((await request(path, {})).status, 404);
+  db.set('album:demo', JSON.stringify(record));
+  assert.equal((await request(path, null, 'GET')).status, 404);
+  assert.equal((await request(path, { passcode: '' })).status, 400);
+  const denied = await request(path, { passcode: 'wrong' });
+  assert.equal(denied.status, 403);
+  assert.doesNotMatch(await denied.text(), /0001|disk\.pku/);
+  const ok = await request(path, {});
+  assert.match(ok.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(await ok.json(), { code: record.code, url: record.url });
+  db.set('album:demo', JSON.stringify({ ...record, expiresAt: '2020-01-01T00:00:00Z' }));
+  assert.equal((await request(path, {})).status, 410);
+  db.set('album:demo', JSON.stringify({ ...record, code: '' }));
+  assert.equal((await request(path, {})).status, 404);
+  for (let i = 0; i < 9; i++) await request(path, { passcode: 'wrong' });
+  assert.equal((await request(path, {})).status, 429);
+});
 
 test('课程和日程可登记、去重、删除，删除在线登记时保留日程', async () => {
   const request = mockService();

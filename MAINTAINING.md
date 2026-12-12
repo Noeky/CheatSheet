@@ -66,21 +66,19 @@ teacher: 张老师
 
 ## 3. 班级相册接口（`docs/gallery/albums.json`）
 
-班级活动照片统一托管在北大网盘。审核相册登记请求后，向 `docs/gallery/albums.json` 的 `albums` 数组追加对象即可：
+班级活动照片统一托管在北大网盘。请先为网盘分享设置独立提取码。公开仓库的 `docs/gallery/albums.json` 只登记相册标题、唯一 ID 和公开说明。
 
 ```json
 {
-  "title": "2026 秋季班级飞盘活动",
-  "date": "2026-11",
-  "location": "校内操场",
-  "description": "活动合影与精彩瞬间原图打包归档。",
-  "tags": ["体育活动", "合影"],
-  "accessNote": "校内网盘访问，提取码见班级群公告",
-  "netdiskUrl": "https://disk.pku.edu.cn/..."
+  "id": "frisbee",
+  "title": "飞盘活动",
+  "protected": true
 }
 ```
 
-> 请勿在公开仓库明文填写网盘提取码。
+将私有配置放在用户主目录的 `.cheatsheet/albums/frisbee.json`，文件名与相册 ID 一致。填写 `url`（北大网盘分享链接）、`code`（字符串形式的提取码）、`expiresAt`（含时区的到期时间，如 `2028-09-01T00:00:00+08:00`）。请勿将私有配置提交到仓库或 Issue。
+
+在仓库根目录运行 `npm run album:sync -- frisbee`，通过已登录的 Wrangler 更新 Worker KV。修改私有配置后需重新运行，无需重建网站。访问时 Worker 验证班级或管理员口令，过期后停止返回链接和提取码。撤销分享还需在网盘关闭链接。
 
 ---
 
