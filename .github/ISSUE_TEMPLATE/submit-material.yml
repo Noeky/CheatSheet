@@ -75,16 +75,7 @@ body:
     validations:
       required: true
 
-  - type: checkboxes
-    id: checks
+  - type: markdown
     attributes:
-      label: 公开仓库规范自检
-      options:
-        - label: 我已在预览中确认学习资料栏有附件链接、网盘链接或笔记正文
-          required: true
-        - label: 我有权公开分享这些内容，同意本站为学习交流存储、整理和公开展示，并已按需标明作者、来源和授权条件
-          required: true
-        - label: 我确认投稿内容不含个人隐私（学号/手机号/身份证号/未打码隐私截图）
-          required: true
-        - label: 我确认未上传侵权整本付费教材或违反课程学术诚信的作业源码
-          required: true
+      value: |
+        **提交前提醒**　投稿公开可见。请只分享有权公开的资料，注明来源，遵守课程学术诚信要求，并隐去学号、联系方式等个人信息。
