@@ -45,7 +45,6 @@ async function submit() {
   <dialog ref="dialog" aria-labelledby="login-heading" @cancel.prevent="closePrompt" @click.self="closePrompt">
     <form @submit.prevent="submit">
       <h2 id="login-heading">{{ isAdmin ? '管理员已登录' : signedIn ? '已登录班级' : '班级登录' }}</h2>
-      <p>当前标签页有效，{{ isAdmin ? '最长 2 小时' : signedIn ? '最长 12 小时' : '班级 12 小时，管理员 2 小时' }}。</p>
       <input v-if="!signedIn" v-model="password" autofocus required type="password" autocomplete="off"
         placeholder="输入班级口令" aria-label="班级口令" :disabled="busy" />
       <div v-if="error" role="alert">{{ error }}</div>
@@ -63,7 +62,6 @@ dialog { margin: auto; padding: 0; border: 0; border-radius: 16px; background: v
 dialog::backdrop { background: #10162366; }
 form { padding: 24px; font-size: 14px; }
 h2 { font-size: 20px; font-weight: 600; }
-p { margin: 8px 0 0; color: var(--vp-c-text-2); }
 input { width: 100%; margin-top: 18px; border: 1px solid var(--vp-c-divider); border-radius: 8px; padding: 9px 12px; font-size: 16px; }
 input:focus { outline: 2px solid var(--vp-c-brand-1); }
 [role=alert] { color: var(--vp-c-danger-1); margin-top: 8px; }
