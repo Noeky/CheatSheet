@@ -86,6 +86,27 @@ test('拒绝无效日期和未指定课程的课程日程', async () => {
   assert.equal((await request('ddls', { ...item, due: '2027-03-01', category: '课程' })).status, 400);
 });
 
+test('学习资料必填，空内容和上传失败占位均不入库', t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'cheatsheet-required-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const output = path.join(cwd, 'output');
+  for (const [note, reason] of [
+    ['  ', '必填'], ['_No response_', '必填'], ['<!-- empty -->', '必填'],
+    ['<!-- Failed to upload "demo.pdf" -->', '上传失败'], ['复习笔记', 'page_url']
+  ]) {
+    fs.writeFileSync(output, '');
+    const body = '### 课程编号\n00332300\n### 课程名称\n工程流体力学\n### 学习资料（必填）\n' + note + '\n### 公开仓库规范自检\n- [x] 已确认';
+    const result = spawnSync(process.execPath, [path.resolve('scripts/ingest-issue.mjs')], {
+      cwd, encoding: 'utf8', env: { ...process.env, ISSUE_BODY: body, GITHUB_OUTPUT: output }
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const values = fs.readFileSync(output, 'utf8');
+    assert.ok(values.includes(reason), values);
+    assert.equal(values.includes('page_url='), reason === 'page_url');
+    assert.equal(fs.existsSync(path.join(cwd, 'docs')), reason === 'page_url');
+  }
+});
+
 test('不同中文教师同班号分开入库，重复教师沿用原页面，课程索引包含所有教学班', t => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'cheatsheet-flow-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));

@@ -18,7 +18,7 @@ const KNOWN_LABELS = {
   class_name: '教学班（选填，公共资料可留空）',
   teacher: '任课教师（选填，公共资料可留空）',
   signature: '署名（选填，留空则匿名展示）',
-  materials: '学习资料（可直接拖拽文件上传，或粘贴北大网盘链接与笔记）',
+  materials: '学习资料（必填）',
   ddl_title: 'DDL 事项名称（无 DDL 可留空）',
   ddl_type: 'DDL 类型',
   ddl_due: 'DDL 截止时间（格式 YYYY-MM-DD HH:mm 或 YYYY-MM-DD）',
@@ -87,6 +87,7 @@ function loadInput() {
 
 function parseIssueForm(body) {
   const labelToKey = new Map(Object.entries(KNOWN_LABELS).map(([k, v]) => [v, k]));
+  labelToKey.set('学习资料（可直接拖拽文件上传，或粘贴北大网盘链接与笔记）', 'materials');
   const sections = {};
   const lines = String(body || '').split(/\r?\n/);
 
@@ -247,6 +248,19 @@ function writeGitHubOutput(outputs) {
 function main() {
   const issue = loadInput();
   const fields = parseIssueForm(issue.body);
+  const raw = fields.materials || '';
+  let materialError = '';
+  if (/<!--\s*Failed to upload\b/i.test(raw)) {
+    materialError = '附件上传失败。请编辑原帖，删除上传失败提示，重新上传附件或粘贴网盘链接，并在预览中确认链接可见。';
+  } else if (!raw.replace(/<!--[\s\S]*?-->/g, '').replace(/[\s\u200b-\u200d\ufeff]/g, '')) {
+    materialError = '学习资料为必填项。请编辑原帖，补充至少一个附件、网盘链接或文字笔记。';
+  }
+  if (materialError) {
+    if (!process.env.GITHUB_OUTPUT) throw new Error(materialError);
+    writeGitHubOutput({ material_error: materialError });
+    console.warn(materialError);
+    return;
+  }
   fields.materials = normalizeImages(fields.materials || '');
   for (const [key, value] of Object.entries(fields)) {
     if (key === 'checks') continue;
@@ -281,9 +295,6 @@ function main() {
   }
 
   const hasDdl = Boolean(ddlTitle && ddlDue);
-  if (!materials && !hasDdl) {
-    throw new Error('「学习资料」不能为空');
-  }
 
   let className = String(fields.class_name || '').trim();
   const teacher = String(fields.teacher || '').trim();

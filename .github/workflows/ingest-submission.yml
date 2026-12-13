@@ -13,6 +13,8 @@ jobs:
        startsWith(github.event.issue.title, '[资料投稿]') ||
        contains(github.event.issue.body, '### 课程编号'))
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.ingest.outputs.page_url }}
     permissions:
       contents: write
       issues: write
@@ -42,12 +44,15 @@ jobs:
         run: node scripts/ingest-issue.mjs
 
       - name: Check publishable content
+        if: steps.ingest.outputs.page_url
         run: npm run check:publish
 
       - name: Verify VitePress build
+        if: steps.ingest.outputs.page_url
         run: npm run docs:build
 
       - name: Commit and push updated study files
+        if: steps.ingest.outputs.page_url
         run: |
           if [ -z "$(git status --porcelain docs/study)" ]; then
             echo "No changes to commit."
@@ -60,7 +65,7 @@ jobs:
           git push
 
       - name: Comment and close Issue on success
-        if: success()
+        if: success() && steps.ingest.outputs.page_url
         uses: actions/github-script@v7
         env:
           PAGE_URL: ${{ steps.ingest.outputs.page_url }}
@@ -96,9 +101,11 @@ jobs:
               state_reason: 'completed'
             });
 
-      - name: Report failure and remove approved label
-        if: failure()
+      - name: Request corrections and remove approved label
+        if: failure() || steps.ingest.outputs.material_error
         uses: actions/github-script@v7
+        env:
+          MATERIAL_ERROR: ${{ steps.ingest.outputs.material_error }}
         with:
           script: |
             const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
@@ -117,12 +124,14 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: `❌ **自动入库失败**，请检查表单字段格式（例如学期标识或 DDL 时间格式 \`YYYY-MM-DD HH:mm\`）或查看运行日志：${runUrl}`
+              body: process.env.MATERIAL_ERROR
+                ? `**请补充学习资料**\n\n${process.env.MATERIAL_ERROR}\n\n修改后请联系维护同学重新审核。`
+                : `❌ **自动入库失败**，请检查表单字段或查看运行日志：${runUrl}`
             });
 
   deploy:
     needs: ingest
-    if: success()
+    if: success() && needs.ingest.outputs.page_url
     permissions:
       contents: read
       pages: write
