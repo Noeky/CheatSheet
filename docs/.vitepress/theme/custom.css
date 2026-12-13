@@ -49,16 +49,16 @@ html { accent-color: var(--accent); }
 :is(.portal,.vp-doc) :is(a, button, summary, input, select):focus-visible {
   outline: 2px solid var(--vp-c-brand-1); outline-offset: 3px;
 }
-:is(.portal,.vp-doc) :is(.solid,.outline-btn,.ddl-add-btn,.ddl-submit-btn,.admin-confirm-btn,.gallery-btn) {
+:is(.portal,.vp-doc) :is(.solid,.outline-btn,.ddl-add-btn,.ddl-submit-btn,.gallery-btn) {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   border-radius: 9px; min-height: 40px; padding: 0 17px;
   font-size: 14px; font-weight: 550; white-space: nowrap; line-height: 1.4;
   color: white; background: var(--accent); transition: background .18s;
 }
-:is(.portal,.vp-doc) :is(.solid,.ddl-add-btn,.ddl-submit-btn,.admin-confirm-btn,.gallery-btn):hover { background: #752138; color: white; }
+:is(.portal,.vp-doc) :is(.solid,.ddl-add-btn,.ddl-submit-btn,.gallery-btn):hover { background: #752138; color: white; }
 :is(.portal,.vp-doc) .solid svg { width: 17px; }
 button:disabled { opacity: .6; cursor: wait; }
-:is(.portal,.vp-doc) :is(.course-card,.gallery-card,.ddl-calendar,.ddl-list,.ddl-empty,.gallery-empty,.ddl-form,.admin-bar,.course-deadlines),
+:is(.portal,.vp-doc) :is(.course-card,.gallery-card,.ddl-calendar,.ddl-list,.ddl-empty,.gallery-empty,.ddl-form,.course-deadlines),
 .shortcuts a,.link-page .vp-doc ul {
   background: var(--panel); border: 1px solid var(--vp-c-divider); border-radius: 16px; box-shadow: var(--shadow);
 }
@@ -70,7 +70,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .section-title, .ddl-summary-bar, .course-toolbar, .ddl-cal-header, .gallery-card-top, .course-deadlines {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
 }
-.section-title a, .cover-actions, .ddl-summary-actions, .course-actions, .admin-bar, .ddl-toolbar-right, .ddl-toggle, .admin-status, .ddl-cal-nav {
+.section-title a, .cover-actions, .ddl-summary-actions, .course-actions, .ddl-toolbar-right, .ddl-toggle, .ddl-cal-nav {
   display: flex; align-items: center; gap: 10px;
 }
 
@@ -123,14 +123,14 @@ button:disabled { opacity: .6; cursor: wait; }
 }
 .portal h2 { font-size: 23px; line-height: 32px; font-weight: 650; }
 .portal .section-title { margin-bottom: 16px; }
-.portal .section-title a, .ddl-empty a, .ddl-empty-reset, .admin-status { color: var(--vp-c-brand-1); font-size: 14px; }
+.portal .section-title a, .ddl-empty a, .ddl-empty-reset { color: var(--vp-c-brand-1); font-size: 14px; }
 .portal .section-title svg { width: 16px; }
 
 /* Directory and material pages */
 .course-toolbar, .ddl-toolbar { margin-bottom: 20px; }
 .search-wrap { display: flex; position: relative; align-items: center; flex: 1; min-width: 0; }
 .search-wrap svg { position: absolute; left: 14px; color: var(--vp-c-text-2); }
-.vp-doc :is(.course-search,.ddl-select,.ddl-field input,.ddl-field select,.admin-input) {
+.vp-doc :is(.course-search,.ddl-select,.ddl-field input,.ddl-field select) {
   width: 100%; min-width: 0; border: 1px solid var(--vp-c-divider); background: var(--panel); color: inherit;
   border-radius: 9px; padding: 8px 12px; height: 41px; font-size: 14px; line-height: 22px;
 }
@@ -196,10 +196,11 @@ button:disabled { opacity: .6; cursor: wait; }
 .ddl-empty strong { font-size: 16px; font-weight: 550; }
 .ddl-card { display: flex; gap: 20px; align-items: center; padding: 19px 22px; }
 .ddl-card + .ddl-card { border-top: 1px solid var(--vp-c-divider); }
-.ddl-card time { display: grid; gap: 2px; color: var(--vp-c-text-2); font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; border-right: 1px solid var(--vp-c-divider); padding-right: 20px; }
+.ddl-card time { flex: none; width: 76px; box-sizing: border-box; display: grid; gap: 2px; color: var(--vp-c-text-2); font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; border-right: 1px solid var(--vp-c-divider); padding-right: 20px; }
 .ddl-card time strong { color: var(--vp-c-text-1); font-size: 17px; white-space: nowrap; }
 .ddl-copy { color: var(--vp-c-text-2); font-size: 13px; line-height: 1.75; }
 .ddl-copy .ddl-title { color: var(--vp-c-text-1); font-weight: 600; font-size: 16px; }
+.edit-actions { display: flex; gap: 12px; font-size: 13px; }
 .ddl-status { margin-left: auto; display: grid; gap: 6px; }
 .ddl-badge { font-size: 13px; line-height: 23px; padding: 2px 10px; border-radius: 7px; white-space: nowrap; background: #e2f2ee; color: #206659; }
 .level-urgent .ddl-badge,.level-soon .ddl-badge { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); }
@@ -225,7 +226,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .ddl-cal-legend i { margin: 0 6px 2px 0; }
 
 /* Forms and other sections */
-.ddl-form,.admin-bar { padding: 20px; margin-bottom: 20px; }
+.ddl-form { padding: 20px; margin-bottom: 20px; }
 .ddl-privacy, .upload-note { margin-right: auto; color: var(--vp-c-text-2); font-size: 13px; }
 .ddl-form-grid,.gallery-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .ddl-field,.ddl-field-row > div { display: grid; gap: 6px; min-width: 0; align-content: end; }
@@ -235,9 +236,6 @@ button:disabled { opacity: .6; cursor: wait; }
 .ddl-feedback { margin: 14px 0; font-size: 14px; }
 .ddl-feedback.success { color: #2d9078; }
 .ddl-feedback.error,.vp-doc .admin-delete-btn { color: var(--vp-c-brand-1); }
-.admin-bar { flex-wrap: wrap; font-size: 14px; }
-.admin-input { flex: 1; }
-.admin-trigger:hover,.admin-exit-btn:hover { color: var(--vp-c-brand-1); }
 .gallery-card { padding: 24px; }
 .gallery-card h3 { margin: 0; font-size: 19px; }
 .gallery-tag,.gallery-date-badge,.gallery-access-note,.gallery-meta-line { font-size: 14px; color: var(--vp-c-text-2); }
@@ -255,7 +253,7 @@ button:disabled { opacity: .6; cursor: wait; }
   .campus { height: auto; width: 72%; }
   .ddl-layout { grid-template-columns: minmax(0,1fr) 290px; gap: 14px; }
   .ddl-card { gap: 12px; padding: 16px; }
-  .ddl-card time { padding-right: 12px; }
+  .ddl-card time { width: 68px; padding-right: 12px; }
 }
 @media(max-width: 760px) {
   .portal,.VPDoc .vp-doc { padding: 22px 0 48px; }
@@ -275,7 +273,7 @@ button:disabled { opacity: .6; cursor: wait; }
   .course-card { padding: 17px; flex-wrap: wrap; gap: 12px; }
   .course-copy { flex: 1 1 160px; }
   .course-stats { order: 1; flex-basis: 100%; font-size: 13px; }
-  .ddl-form,.admin-bar { padding: 14px; }
+  .ddl-form { padding: 14px; }
   .vp-doc h1 { font-size: 26px; }
   .ddl-calendar { padding: 16px; }
   .ddl-status { justify-items: end; }
@@ -302,7 +300,6 @@ button:disabled { opacity: .6; cursor: wait; }
 @media(max-width: 369px) {
   .shortcuts small { display: none; }
   .course-card > .symbol { display: none; }
-  .admin-bar .admin-input { flex-basis: 100%; }
 }
 
 .field-full { grid-column: 1 / -1; font-size: 14px; }
@@ -317,6 +314,7 @@ button:disabled { opacity: .6; cursor: wait; }
 @media (min-width: 880px) {
   .ddl-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ddl-quick > .ddl-field:not(.secondary-field) { grid-column: span 2; }
+  .ddl-quick > .ddl-field:nth-child(3) { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
   .ddl-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }

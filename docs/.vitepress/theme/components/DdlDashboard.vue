@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { memberRequest, isAdmin } from '../classSession';
 import CourseFields from './CourseFields.vue';
 import { courseDetailLink, mergeDeadlines, normalizeCategory, ddlCourses, matchesCourse } from '../ddlCourses.mjs';
-import { useAdmin } from '../useAdmin';
 import Icon from './Icon.vue';
-import { computed, onUnmounted, onMounted, reactive, ref, watch } from 'vue';
+import { nextTick, computed, onUnmounted, onMounted, reactive, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import ddlData from '../../data/ddls.json';
 import courseIndexData from '../../data/course-index.json';
@@ -80,7 +80,9 @@ const submitting = ref(false);
 const formError = ref('');
 const formSuccess = ref('');
 
-const { adminPasscode, showAdminPrompt, adminInput, adminError, enableAdmin, exitAdmin } = useAdmin();
+const adminError = ref('');
+const editing = ref('');
+const formElement = ref<HTMLFormElement>();
 const deletingId = ref('');
 
 const form = reactive({
@@ -94,8 +96,7 @@ const form = reactive({
   teacher: '',
   className: '',
   location: '',
-  note: '',
-  passcode: ''
+  note: ''
 });
 
 const unavailable = ref(false);
@@ -198,7 +199,7 @@ function resolveCourseLink(item: DdlItem): string {
 }
 
 const allItems = computed<DdlItem[]>(() => mergeDeadlines(
-  [...staticItems, ...liveItems.value], [...courseIndex, ...onlineCourses.value]
+  [...staticItems, ...liveItems.value], [...onlineCourses.value, ...courseIndex]
 ));
 
 const selectedCategory = ref<string>('all');
@@ -231,7 +232,7 @@ watch(
   }
 );
 
-const courseOptions = computed(() => ddlCourses([...courseIndex, ...onlineCourses.value, ...allItems.value]));
+const courseOptions = computed(() => ddlCourses([...onlineCourses.value, ...courseIndex, ...allItems.value]));
 const activeCourse = computed(() => courseOptions.value.find(c => c.key === selectedCourse.value));
 const courseHasNoDeadlines = computed(() => activeCourse.value && !unavailable.value &&
   !allItems.value.some(item => matchesCourse(item, activeCourse.value)));
@@ -274,7 +275,8 @@ const availableTypes = computed(() => {
 
 function badgeLabel(item: DdlItem): string {
   if (item.course || item.courseCode) {
-    const head = item.course || item.courseCode || '';
+    const head = props.courseFilter || onlineCourses.value.find(row => row.courseCode === item.courseCode)?.course
+      || item.course || item.courseCode || '';
     return [head, item.teacher, item.className].filter(Boolean).join(' · ');
   }
   return item.category || '其他';
@@ -351,7 +353,7 @@ function onSelectDate(dateStr: string) {
 }
 
 async function deleteDdl(item: DdlItem) {
-  if (!item.id || !apiBaseUrl || !adminPasscode.value) return;
+  if (!item.id || !apiBaseUrl || !isAdmin.value) return;
   if (typeof window !== 'undefined' && !window.confirm(`确定删除「${item.title}」吗？`)) {
     return;
   }
@@ -359,22 +361,14 @@ async function deleteDdl(item: DdlItem) {
   deletingId.value = item.id;
   adminError.value = '';
   try {
-    const res = await fetch(`${apiBaseUrl}/api/ddls/${encodeURIComponent(item.id)}`, {
-      method: 'DELETE',
-      headers: {
-        'X-Admin-Passcode': adminPasscode.value
-      }
-    });
+    const res = await memberRequest('/api/ddls/' + encodeURIComponent(item.id), undefined, 'DELETE');
+    if (!res) return;
     const data = await res.json().catch(() => ({}));
-    if (res.status === 403) {
-      exitAdmin();
-      adminError.value = '管理员口令不正确，已退出管理模式。';
-      return;
-    }
     if (!res.ok) {
       adminError.value = data?.error || `删除失败（${res.status}）`;
       return;
     }
+    if (editing.value === item.id) cancelEdit();
     liveItems.value = liveItems.value.filter((x) => x.id !== item.id);
   } catch {
     adminError.value = '删除请求失败，请稍后重试。';
@@ -383,7 +377,32 @@ async function deleteDdl(item: DdlItem) {
   }
 }
 
+const defaults = { ...form };
+function cancelEdit() {
+  editing.value = '';
+  Object.assign(form, defaults);
+  formError.value = '';
+  showForm.value = false;
+}
+watch(isAdmin, ok => { if (!ok && editing.value) cancelEdit(); });
+
+function editItem(item: DdlItem) {
+  if (!item.id || !isAdmin.value) return;
+  editing.value = item.id;
+  Object.assign(form, {
+    title: item.title, category: normalizeCategory(item), type: item.type,
+    dueDate: item.due.slice(0, 10), dueTime: item.due.slice(11, 16),
+    courseCode: item.courseCode || '', course: item.course || '',
+    teacher: item.teacher || '', className: item.className || '',
+    location: item.location || '', note: item.note || ''
+  });
+  formError.value = formSuccess.value = '';
+  showForm.value = true;
+  nextTick(() => formElement.value?.scrollIntoView({ block: 'center' }));
+}
+
 function toggleForm() {
+  if (editing.value) return cancelEdit();
   showForm.value = !showForm.value;
   const course = activeCourse.value;
   if (showForm.value && course && !form.title && !form.note && !form.dueDate) {
@@ -429,34 +448,24 @@ async function handleSubmit() {
     return;
   }
 
-  if (!form.passcode) {
-    formError.value = '请输入班级口令。';
-    return;
-  }
 
   const due = dueTime ? `${dueDate} ${dueTime}` : dueDate;
   submitting.value = true;
 
   try {
-    const res = await fetch(`${apiBaseUrl}/api/ddls`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        title,
-        category: form.category,
-        type: form.type,
-        due,
-        courseCode,
-        course,
-        teacher: isCourse ? form.teacher.trim() : '',
-        className: isCourse ? form.className.trim() : '',
-        location: form.location.trim(),
-        note: form.note.trim(),
-        passcode: form.passcode
-      })
-    });
+    const res = await memberRequest('/api/ddls' + (editing.value ? '/' + encodeURIComponent(editing.value) : ''), {
+      title,
+      category: form.category,
+      type: form.type,
+      due,
+      courseCode,
+      course,
+      teacher: isCourse ? form.teacher.trim() : '',
+      className: isCourse ? form.className.trim() : '',
+      location: form.location.trim(),
+      note: form.note.trim()
+    }, editing.value ? 'PUT' : 'POST');
+    if (!res) return;
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -465,7 +474,7 @@ async function handleSubmit() {
     }
 
     if (data?.item) {
-      liveItems.value = [...liveItems.value, data.item];
+      liveItems.value = [...liveItems.value.filter(row => row.id !== data.item.id), data.item];
     }
 
     form.title = '';
@@ -473,11 +482,11 @@ async function handleSubmit() {
     form.dueTime = '23:59';
     form.location = '';
     form.note = '';
-    form.passcode = '';
     selectedDate.value = '';
     selectedCategory.value = selectedCourse.value = selectedClass.value = selectedType.value = 'all';
     if (data.item?.timestamp < Date.now()) hideExpired.value = false;
-    formSuccess.value = '已添加「' + title + '」';
+    formSuccess.value = (editing.value ? '已修改「' : '已添加「') + title + '」';
+    if (editing.value) cancelEdit();
     showForm.value = false;
   } catch {
     formError.value = '网络请求失败，请稍后重试。';
@@ -534,7 +543,7 @@ async function handleSubmit() {
           <span>隐藏已过期</span>
         </label>
 
-        <button type="button" class="ddl-add-btn" @click="toggleForm">
+        <button type="button" class="ddl-add-btn" :disabled="submitting" @click="toggleForm">
           {{ showForm ? '收起' : '+ 添加 DDL' }}
         </button>
       </div>
@@ -545,7 +554,7 @@ async function handleSubmit() {
       {{ formSuccess }}
     </div>
 
-    <form v-if="!compact && showForm" class="ddl-form" @submit.prevent="handleSubmit">
+    <form v-if="!compact && showForm" ref="formElement" class="ddl-form" @submit.prevent="handleSubmit">
       <div class="ddl-form-grid ddl-quick">
         <div class="ddl-field">
           <label for="f-title">事项名称</label>
@@ -575,10 +584,6 @@ async function handleSubmit() {
             <input id="f-time" v-model="form.dueTime" type="time" />
           </div>
         </div>
-        <div class="ddl-field">
-          <label for="f-passcode">班级口令</label>
-          <input id="f-passcode" v-model="form.passcode" type="password" autocomplete="off" required />
-        </div>
         <CourseFields v-if="form.category === '课程'" :items="allItems" :directory="hasPresetCourse ? undefined : onlineCourses"
           v-model:course="form.course" v-model:code="form.courseCode"
           v-model:teacher="form.teacher" v-model:group="form.className" />
@@ -599,8 +604,9 @@ async function handleSubmit() {
 
       <div class="ddl-form-actions">
         <small class="ddl-privacy">日程公开可见，请隐去个人信息和口令。</small>
+        <button v-if="editing" type="button" @click="cancelEdit" :disabled="submitting">取消修改</button>
         <button type="submit" class="ddl-submit-btn" :disabled="submitting">
-          {{ submitting ? '提交中...' : '发布 DDL' }}
+          {{ submitting ? '提交中...' : editing ? '保存修改' : '发布 DDL' }}
         </button>
       </div>
     </form>
@@ -625,34 +631,8 @@ async function handleSubmit() {
             >
               {{ selectedDate }} ×
             </button>
-            <template v-if="!compact && apiBaseUrl">
-              <button
-                v-if="!adminPasscode"
-                type="button"
-                class="admin-trigger"
-                @click="showAdminPrompt = !showAdminPrompt; adminError = ''"
-              >
-                管理
-              </button>
-              <span v-else class="admin-status">
-                管理模式
-                <button type="button" class="admin-exit-btn" @click="exitAdmin">退出</button>
-              </span>
-            </template>
           </div>
         </div>
-
-        <form v-if="!compact && showAdminPrompt && !adminPasscode" class="admin-bar" @submit.prevent="enableAdmin">
-          <input
-            v-model="adminInput"
-            type="password" autocomplete="current-password"
-            class="admin-input"
-            placeholder="输入管理员口令以启用删除"
-            required
-          />
-          <button type="submit" class="admin-confirm-btn">开启</button>
-          <button type="button" class="admin-cancel-btn" @click="showAdminPrompt = false">取消</button>
-        </form>
 
         <div v-if="adminError" class="ddl-feedback error">
           {{ adminError }}
@@ -677,7 +657,10 @@ async function handleSubmit() {
             </div>
             <div class="ddl-status">
               <span class="ddl-badge">{{ getCountdownInfo(item).text }}</span>
-              <button v-if="!compact && adminPasscode && item.id" class="admin-delete-btn" :disabled="!!deletingId" @click="deleteDdl(item)">删除</button>
+              <div v-if="!compact && isAdmin && item.id" class="edit-actions">
+                <button :disabled="submitting" @click="editItem(item)">编辑</button>
+                <button class="admin-delete-btn" :disabled="!!deletingId || submitting" @click="deleteDdl(item)">删除</button>
+              </div>
             </div>
           </div>
         </div>

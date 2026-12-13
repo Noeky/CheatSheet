@@ -1,12 +1,27 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import index from '../../data/course-index.json'
+import config from '../class-api.json'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ online?: {courseCode: string; course: string; department?: string} }>()
 const { frontmatter, page } = useData()
-const meta = computed<Record<string, any>>(() => props.online || frontmatter.value)
+const registered = ref<{ course: string; department?: string }>()
+onMounted(async () => {
+  if (props.online || !config.apiBaseUrl) return
+  try {
+    const res = await fetch(config.apiBaseUrl + '/api/courses', { signal: AbortSignal.timeout(9000) })
+    if (res.ok) registered.value = (await res.json()).items.find(
+      (item: { courseCode: string }) => item.courseCode === frontmatter.value.courseCode
+    )
+  } catch { /* Published pages remain available offline. */ }
+})
+const meta = computed<Record<string, any>>(() => props.online || {
+  ...frontmatter.value,
+  course: registered.value?.course || frontmatter.value.course,
+  department: registered.value?.department || frontmatter.value.department
+})
 const semester = computed(() => String(meta.value.semester || '')
   .replace(/-fall$/, ' 年秋季').replace(/-spring$/, ' 年春季').replace(/-summer$/, ' 年暑期'))
 const entries = computed(() => {

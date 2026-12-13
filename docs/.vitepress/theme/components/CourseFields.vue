@@ -26,7 +26,7 @@ onMounted(async () => {
     online.value = (await res.json()).items
   } catch { unavailable.value = true }
 })
-const entries = computed<Entry[]>(() => [...courseIndex.items, ...(props.directory ?? online.value), ...staticDdls.items, ...props.items])
+const entries = computed<Entry[]>(() => [...(props.directory ?? online.value), ...courseIndex.items, ...staticDdls.items, ...props.items])
 const courses = computed(() => {
   const map = new Map<string, string>()
   for (const row of entries.value) {

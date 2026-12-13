@@ -101,11 +101,12 @@ function mockService(db = new Map()) {
         const value = db.get(key);
         return format === 'json' && value ? JSON.parse(value) : value;
       },
-      put(key, value) { db.set(key, value); }
+      put(key, value) { db.set(key, value); },
+      delete(key) { db.delete(key); }
     }
   };
-  return (resource, body, method = 'POST') => worker.fetch(new Request('https://local.test/api/' + resource, {
-    method, headers: { 'X-Admin-Passcode': env.ADMIN_PASSCODE },
+  return (resource, body, method = 'POST', token) => worker.fetch(new Request('https://local.test/api/' + resource, {
+    method, headers: token ? { Authorization: 'Bearer ' + token } : { 'X-Admin-Passcode': env.ADMIN_PASSCODE },
     body: body && JSON.stringify({ passcode: env.CLASS_PASSCODE, ...body })
   }), env);
 }
@@ -221,4 +222,50 @@ test('课程目录与详情合并相同日程，按课程编号区分同名课�
   const rows = mergeDeadlines([item, { ...item, courseCode: 'A1' }, { ...item, courseCode: 'A2' }]);
   assert.equal(rows.length, 2);
   assert.equal(rows.filter(row => matchesCourse(row, { code: 'A1', name: item.course })).length, 1);
+});
+
+test('班级会话跨功能复用，不能提权、续签或在退出、过期后使用', async () => {
+  const db = new Map();
+  const request = mockService(db);
+  const login = await request('session', {});
+  assert.match(login.headers.get('cache-control'), /no-store/);
+  const { token, expiresAt } = await login.json();
+  assert.ok(expiresAt > Date.now());
+  assert.match(token, /^[a-f0-9]{64}$/);
+  const data = { passcode: undefined, course: '测试课程', courseCode: 'ABC' };
+  assert.equal((await request('courses', data, 'POST', token)).status, 201);
+  assert.equal((await request('ddls', { ...data, title: '练习', category: '课程', type: '考试', due: '2027-01-05' }, 'POST', token)).status, 201);
+  assert.equal((await request('albums/demo/access', data, 'POST', token)).status, 404);
+  assert.equal((await request('courses/ABC', null, 'DELETE', token)).status, 403);
+  assert.equal((await request('session', data, 'POST', token)).status, 400);
+  assert.equal((await request('session', null, 'DELETE', token)).status, 200);
+  assert.equal((await request('courses', data, 'POST', token)).status, 401);
+  const second = await (await request('session', {})).json();
+  for (const key of db.keys()) if (key.startsWith('session:')) db.set(key, JSON.stringify({ expiresAt: 1 }));
+  assert.equal((await request('ddls', data, 'POST', second.token)).status, 401);
+});
+
+test('管理员可原位修改，普通登录不能伪造管理身份', async () => {
+  const request = mockService();
+  const admin = await (await request('session', { passcode: 'admin-test' })).json();
+  const member = await (await request('session', { role: 'admin' })).json();
+  assert.equal(member.role, 'member');
+  assert.equal(admin.role, 'admin');
+  const course = { courseCode: 'ABC', course: '原名' };
+  const ddl = { ...course, title: '初稿', due: '2027-01-01', type: '考试' };
+  for (const [path, data, update] of [['courses', course, { course: '新名' }], ['ddls', ddl, { title: '修订' }]]) {
+    const { item } = await (await request(path, data)).json();
+    const target = path + '/' + (item.id || item.courseCode);
+    const body = { ...data, ...update, role: 'admin' };
+    assert.equal((await request(target, body, 'PUT', member.token)).status, 403);
+    const res = await request(target, body, 'PUT', admin.token);
+    assert.equal(res.status, 200);
+    const changed = (await res.json()).item;
+    assert.equal(changed.id, item.id);
+    assert.equal(changed.createdAt, item.createdAt);
+    assert.equal(changed.title || changed.course, update.title || update.course);
+    assert.equal((await (await request(path, null, 'GET')).json()).items.length, 1);
+    assert.equal((await request(target, null, 'DELETE', admin.token)).status, 200);
+    assert.equal((await request(target, body, 'PUT', admin.token)).status, 404);
+  }
 });

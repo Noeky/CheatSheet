@@ -20,8 +20,8 @@ function getCorsHeaders(request, env) {
   const allowOrigin = allowedList.includes(origin) ? origin : allowedList[0];
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Passcode',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Passcode',
     Vary: 'Origin'
   };
 }
@@ -136,6 +136,62 @@ async function recordAuthFailure(request, env) {
   await env.CLASS_KV.put(key, String(count + 1), { expirationTtl: 3600 });
 }
 
+const SESSION_SECONDS = 12 * 3600;
+
+async function sessionKey(token, env) {
+  // Bind sessions to the current credentials so rotation invalidates old tokens.
+  const data = JSON.stringify([token, env.CLASS_PASSCODE, env.ADMIN_PASSCODE]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+  return 'session:' + btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
+
+async function verifyMember(request, body, env, headers, adminOnly = false) {
+  const auth = request.headers.get('Authorization');
+  if (auth) {
+    const token = /^Bearer ([a-f0-9]{64})$/.exec(auth)?.[1];
+    const session = token && await env.CLASS_KV.get(await sessionKey(token, env), 'json');
+    if (session?.expiresAt > Date.now()) {
+      if (adminOnly && session.role !== 'admin') return jsonResponse({ error: '需要管理员权限' }, 403, headers);
+      return null;
+    }
+    return jsonResponse({ error: '登录已失效，请重新登录' }, 401, headers);
+  }
+  if (adminOnly) return verifyAdminPasscode(request, request.headers.get('X-Admin-Passcode'), env, headers);
+  // Older clients may still submit a passcode directly.
+  if (typeof body?.passcode !== 'string' || !body.passcode.trim()) {
+    return jsonResponse({ error: '请输入班级口令' }, 400, headers);
+  }
+  return verifyClassPasscode(request, body.passcode, env, headers);
+}
+
+async function handleSession(request, env, headers) {
+  const key = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (env.LOGIN_LIMIT && !(await env.LOGIN_LIMIT.limit({ key })).success) {
+    return jsonResponse({ error: '登录过于频繁，请稍后再试' }, 429, headers);
+  }
+  if (request.method === 'DELETE') {
+    const token = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization'))?.[1];
+    if (token) {
+      const id = await sessionKey(token, env);
+      if (await env.CLASS_KV.get(id)) await env.CLASS_KV.delete(id);
+    }
+    return jsonResponse({ ok: true }, 200, headers);
+  }
+  const body = await request.json().catch(() => null);
+  if (typeof body?.passcode !== 'string' || !body.passcode.trim()) {
+    return jsonResponse({ error: '请输入班级口令' }, 400, headers);
+  }
+  const denied = await verifyClassPasscode(request, body.passcode, env, headers);
+  if (denied) return denied;
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+  const isAdmin = env.ADMIN_PASSCODE && await timingSafeEqualStr(body.passcode, env.ADMIN_PASSCODE);
+  const ttl = isAdmin ? 7200 : SESSION_SECONDS;
+  const role = isAdmin ? 'admin' : 'member';
+  const expiresAt = Date.now() + ttl * 1000;
+  await env.CLASS_KV.put(await sessionKey(token, env), JSON.stringify({ role, expiresAt }), { expirationTtl: ttl });
+  return jsonResponse({ token, role, expiresAt }, 200, headers);
+}
+
 async function verifyClassPasscode(request, inputPasscode, env, corsHeaders) {
   const classPasscode = String(env.CLASS_PASSCODE || '');
   const adminPasscode = String(env.ADMIN_PASSCODE || '');
@@ -199,14 +255,15 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method)) {
+      return handleSession(request, env, { ...corsHeaders, 'Cache-Control': 'private, no-store' });
+    }
+
     const album = /^\/api\/albums\/([a-z0-9-]{1,64})\/access$/.exec(pathname);
     if (album && request.method === 'POST') {
       const headers = { ...corsHeaders, 'Cache-Control': 'private, no-store' };
       const body = await request.json().catch(() => null);
-      if (typeof body?.passcode !== 'string' || !body.passcode.trim()) {
-        return jsonResponse({ error: '请输入班级口令' }, 400, headers);
-      }
-      const denied = await verifyClassPasscode(request, body.passcode, env, headers);
+      const denied = await verifyMember(request, body, env, headers);
       if (denied) return denied;
       const record = await env.CLASS_KV.get('album:' + album[1], 'json');
       if (!record?.code?.trim() || !/^https:\/\/disk\.pku\.edu\.cn\/link\/[A-Za-z0-9_-]+$/.test(record.url)) {
@@ -223,7 +280,8 @@ export default {
       return jsonResponse({ items }, 200, corsHeaders);
     }
 
-    if (request.method === 'POST' && pathname === '/api/courses') {
+    const editCourse = request.method === 'PUT' && pathname.startsWith('/api/courses/');
+    if (editCourse || (request.method === 'POST' && pathname === '/api/courses')) {
       let body;
       try {
         body = await request.json();
@@ -231,7 +289,7 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = await verifyClassPasscode(request, String(body?.passcode || ''), env, corsHeaders);
+      const authError = await verifyMember(request, body, env, corsHeaders, editCourse);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);
@@ -261,31 +319,35 @@ export default {
       }
 
       const items = (await env.CLASS_KV.get('courses', 'json')) || [];
-      if (items.some((item) => String(item.courseCode || '').toUpperCase() === courseCode)) {
+      const target = pathname.slice('/api/courses/'.length);
+      const previous = editCourse ? items.find(row => row.courseCode === target) : undefined;
+      if (editCourse && !previous) return jsonResponse({ error: '记录不存在，请刷新' }, 404, corsHeaders);
+
+      if (previous && courseCode !== target) return jsonResponse({ error: '课程编号不能更改' }, 400, corsHeaders);
+      if (items.some((item) => item !== previous && String(item.courseCode || '').toUpperCase() === courseCode)) {
         return jsonResponse({ error: '该课程编号已存在' }, 409, corsHeaders);
       }
 
-      if (items.length >= MAX_ITEMS) {
+      if (!previous && items.length >= MAX_ITEMS) {
         return jsonResponse({ error: '课程数量已达上限，请联系管理员' }, 409, corsHeaders);
       }
       const newCourse = {
         courseCode,
         course,
         department,
-        note,
-        createdAt: new Date().toISOString()
+        note: previous && body.note === undefined ? previous.note : note,
+        createdAt: previous?.createdAt || new Date().toISOString()
       };
 
-      const nextItems = [...items, newCourse]
+      const nextItems = [...items.filter(row => row !== previous), newCourse]
         .sort((a, b) => String(a.courseCode).localeCompare(String(b.courseCode), 'en'));
 
       await env.CLASS_KV.put('courses', JSON.stringify(nextItems));
-      return jsonResponse({ item: newCourse }, 201, corsHeaders);
+      return jsonResponse({ item: newCourse }, previous ? 200 : 201, corsHeaders);
     }
 
     if (request.method === 'DELETE' && pathname.startsWith('/api/courses/')) {
-      const headerPasscode = request.headers.get('X-Admin-Passcode') || '';
-      const adminError = await verifyAdminPasscode(request, headerPasscode, env, corsHeaders);
+      const adminError = await verifyMember(request, null, env, corsHeaders, true);
       if (adminError) return adminError;
 
       const targetCode = normalizeCourseCode(decodeURIComponent(pathname.slice('/api/courses/'.length)));
@@ -308,7 +370,8 @@ export default {
       return jsonResponse({ items }, 200, corsHeaders);
     }
 
-    if (request.method === 'POST' && pathname === '/api/ddls') {
+    const editDdl = request.method === 'PUT' && pathname.startsWith('/api/ddls/');
+    if (editDdl || (request.method === 'POST' && pathname === '/api/ddls')) {
       let body;
       try {
         body = await request.json();
@@ -316,7 +379,7 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = await verifyClassPasscode(request, String(body?.passcode || ''), env, corsHeaders);
+      const authError = await verifyMember(request, body, env, corsHeaders, editDdl);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);
@@ -377,8 +440,12 @@ export default {
       }
 
       const items = (await env.CLASS_KV.get('ddls', 'json')) || [];
+      const target = pathname.slice('/api/ddls/'.length);
+      const previous = editDdl ? items.find(row => row.id === target) : undefined;
+      if (editDdl && !previous) return jsonResponse({ error: '记录不存在，请刷新' }, 404, corsHeaders);
+
       const dup = items.some(
-        (item) =>
+        (item) => item !== previous &&
           (item.category || (item.course || item.courseCode ? '课程' : '班级事务')) === category &&
           String(item.courseCode || '').toUpperCase() === courseCode &&
           (item.course || '') === course &&
@@ -392,7 +459,7 @@ export default {
       }
 
       const newItem = {
-        id: crypto.randomUUID(),
+        id: previous?.id || crypto.randomUUID(),
         title,
         category,
         type,
@@ -409,10 +476,10 @@ export default {
         schedule: '',
         courseLink: '',
         link: '',
-        createdAt: new Date().toISOString()
+        createdAt: previous?.createdAt || new Date().toISOString()
       };
 
-      const nextItems = [...items, newItem].sort((a, b) => a.timestamp - b.timestamp);
+      const nextItems = [...items.filter(row => row !== previous), newItem].sort((a, b) => a.timestamp - b.timestamp);
       if (nextItems.length > MAX_ITEMS) {
         const oldest = nextItems[0];
         if (oldest === newItem || oldest.timestamp >= Date.now()) {
@@ -422,12 +489,11 @@ export default {
       }
       await env.CLASS_KV.put('ddls', JSON.stringify(nextItems));
 
-      return jsonResponse({ item: newItem }, 201, corsHeaders);
+      return jsonResponse({ item: newItem }, previous ? 200 : 201, corsHeaders);
     }
 
     if (request.method === 'DELETE' && pathname.startsWith('/api/ddls/')) {
-      const headerPasscode = request.headers.get('X-Admin-Passcode') || '';
-      const adminError = await verifyAdminPasscode(request, headerPasscode, env, corsHeaders);
+      const adminError = await verifyMember(request, null, env, corsHeaders, true);
       if (adminError) return adminError;
 
       const targetId = decodeURIComponent(pathname.slice('/api/ddls/'.length)).trim();

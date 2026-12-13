@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { useAdmin } from '../useAdmin';
+import { memberRequest, isAdmin } from '../classSession';
+import { nextTick, computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import ddlData from '../../data/ddls.json';
 import { compareCourseCodes, courseDetailLink, mergeDeadlines, matchesCourse } from '../ddlCourses.mjs';
 import Icon from './Icon.vue';
@@ -56,11 +56,12 @@ const formSuccess = ref('');
 const form = reactive({
   courseCode: '',
   course: '',
-  department: '',
-  passcode: ''
+  department: ''
 });
 
-const { adminPasscode, showAdminPrompt, adminInput, adminError, enableAdmin, exitAdmin } = useAdmin();
+const adminError = ref('');
+const editing = ref('');
+const formElement = ref<HTMLFormElement>();
 const deletingCode = ref('');
 
 const deadlines = ref(mergeDeadlines(ddlData.items));
@@ -151,6 +152,7 @@ const courses = computed<CourseCard[]>(() => {
     const existing = map.get(code);
     if (existing) {
       existing.isLive = true;
+      existing.course = live.course || existing.course;
       if (!existing.department && live.department) {
         existing.department = live.department;
       }
@@ -189,7 +191,7 @@ const filteredCourses = computed(() => {
 });
 
 async function deleteCourse(card: CourseCard) {
-  if (!card.courseCode || !apiBaseUrl || !adminPasscode.value) return;
+  if (!card.courseCode || !apiBaseUrl || !isAdmin.value) return;
   if (typeof window !== 'undefined' && !window.confirm(`仅移除在线登记，已发布的资料与 DDL 会保留。确定移除「${card.course}（${card.courseCode}）」吗？`)) {
     return;
   }
@@ -197,22 +199,14 @@ async function deleteCourse(card: CourseCard) {
   deletingCode.value = card.courseCode;
   adminError.value = '';
   try {
-    const res = await fetch(`${apiBaseUrl}/api/courses/${encodeURIComponent(card.courseCode)}`, {
-      method: 'DELETE',
-      headers: {
-        'X-Admin-Passcode': adminPasscode.value
-      }
-    });
+    const res = await memberRequest('/api/courses/' + encodeURIComponent(card.courseCode), undefined, 'DELETE');
+    if (!res) return;
     const data = await res.json().catch(() => ({}));
-    if (res.status === 403) {
-      exitAdmin();
-      adminError.value = '管理员口令不正确，已退出管理模式。';
-      return;
-    }
     if (!res.ok) {
       adminError.value = data?.error || `删除失败（${res.status}）`;
       return;
     }
+    if (editing.value === card.courseCode) cancelEdit();
     liveCourses.value = liveCourses.value.filter(
       (c) => String(c.courseCode || '').toUpperCase() !== card.courseCode
     );
@@ -228,7 +222,27 @@ function closeMenu(event: FocusEvent) {
   if (!menu.contains(event.relatedTarget as Node | null)) menu.open = false;
 }
 
+const defaults = { ...form };
+function cancelEdit() {
+  editing.value = '';
+  Object.assign(form, defaults);
+  formError.value = '';
+  showForm.value = false;
+}
+watch(isAdmin, ok => { if (!ok && editing.value) cancelEdit(); });
+
+function editItem(card: CourseCard) {
+  const row = liveCourses.value.find(item => item.courseCode === card.courseCode);
+  if (!row || !isAdmin.value) return;
+  editing.value = row.courseCode;
+  Object.assign(form, { courseCode: row.courseCode, course: row.course, department: row.department || '' });
+  formError.value = formSuccess.value = '';
+  showForm.value = true;
+  nextTick(() => formElement.value?.scrollIntoView({ block: 'center' }));
+}
+
 function toggleForm() {
+  if (editing.value) return cancelEdit();
   showForm.value = !showForm.value;
   formError.value = '';
   formSuccess.value = '';
@@ -254,42 +268,32 @@ async function handleSubmit() {
     formError.value = '请填写课程名称。';
     return;
   }
-  if (!form.passcode) {
-    formError.value = '请输入班级口令。';
-    return;
-  }
 
   submitting.value = true;
   try {
-    const res = await fetch(`${apiBaseUrl}/api/courses`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        courseCode,
-        course,
-        department: form.department.trim(),
-        passcode: form.passcode
-      })
-    });
+    const res = await memberRequest('/api/courses' + (editing.value ? '/' + encodeURIComponent(editing.value) : ''), {
+      courseCode,
+      course,
+      department: form.department.trim()
+    }, editing.value ? 'PUT' : 'POST');
+    if (!res) return;
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      formError.value = data?.error || `添加失败（${res.status}）`;
+      formError.value = data?.error || `保存失败（${res.status}）`;
       return;
     }
 
     if (data?.item) {
-      liveCourses.value = [...liveCourses.value, data.item];
+      liveCourses.value = [...liveCourses.value.filter(row => row.courseCode !== courseCode), data.item];
     }
 
     keyword.value = '';
     form.courseCode = '';
     form.course = '';
     form.department = '';
-    form.passcode = '';
-    formSuccess.value = `已添加课程 ${courseCode} · ${course}`;
+    formSuccess.value = (editing.value ? '已修改课程 ' : '已添加课程 ') + `${courseCode} · ${course}`;
+    if (editing.value) cancelEdit();
     showForm.value = false;
   } catch {
     formError.value = '网络请求失败，请稍后重试。';
@@ -310,7 +314,7 @@ async function handleSubmit() {
         aria-label="搜索课程" placeholder="课程、编号、院系或教师"
       /></label>
 
-      <button type="button" class="ddl-add-btn" @click="toggleForm">
+      <button type="button" class="ddl-add-btn" :disabled="submitting" @click="toggleForm">
         {{ showForm ? '收起' : '+ 添加课程' }}
       </button>
     </div>
@@ -320,12 +324,12 @@ async function handleSubmit() {
       {{ formSuccess }}
     </div>
 
-    <form v-if="showForm" class="ddl-form" @submit.prevent="handleSubmit">
+    <form v-if="showForm" ref="formElement" class="ddl-form" @submit.prevent="handleSubmit">
       <div class="ddl-form-grid">
         <div class="ddl-field">
           <label for="c-code">课程编号 *</label>
           <input
-            id="c-code"
+            id="c-code" :disabled="!!editing"
             v-model="form.courseCode"
             type="text"
             maxlength="24"
@@ -357,16 +361,6 @@ async function handleSubmit() {
           />
         </div>
 
-        <div class="ddl-field">
-          <label for="c-passcode">班级口令 *</label>
-          <input
-            id="c-passcode"
-            v-model="form.passcode"
-            type="password" autocomplete="current-password"
-            placeholder="输入班级口令"
-            required
-          />
-        </div>
       </div>
 
       <div v-if="formError" class="ddl-feedback error">
@@ -374,41 +368,16 @@ async function handleSubmit() {
       </div>
 
       <div class="ddl-form-actions">
+        <button v-if="editing" type="button" @click="cancelEdit" :disabled="submitting">取消修改</button>
         <button type="submit" class="ddl-submit-btn" :disabled="submitting">
-          {{ submitting ? '添加中...' : '确认添加' }}
+          {{ submitting ? '保存中...' : editing ? '保存修改' : '确认添加' }}
         </button>
       </div>
     </form>
 
     <div class="ddl-summary-bar">
       <span>共 {{ filteredCourses.length }} 门课程</span>
-      <div v-if="apiBaseUrl" class="ddl-summary-actions">
-        <button
-          v-if="!adminPasscode"
-          type="button"
-          class="admin-trigger"
-          @click="showAdminPrompt = !showAdminPrompt; adminError = ''"
-        >
-          管理
-        </button>
-        <span v-else class="admin-status">
-          管理模式
-          <button type="button" class="admin-exit-btn" @click="exitAdmin">退出</button>
-        </span>
-      </div>
     </div>
-
-    <form v-if="showAdminPrompt && !adminPasscode" class="admin-bar" @submit.prevent="enableAdmin">
-      <input
-        v-model="adminInput"
-        type="password" autocomplete="current-password"
-        class="admin-input"
-        placeholder="输入管理员口令以启用删除"
-        required
-      />
-      <button type="submit" class="admin-confirm-btn">开启</button>
-      <button type="button" class="admin-cancel-btn" @click="showAdminPrompt = false">取消</button>
-    </form>
 
     <div v-if="adminError" class="ddl-feedback error">
       {{ adminError }}
@@ -429,13 +398,14 @@ async function handleSubmit() {
           <span v-if="ddlStatus === 'ready'" :class="{ pending: counts.get(card.key) }">{{ counts.get(card.key) }} 项待办 DDL</span>
           <span v-else>{{ ddlStatus === 'loading' ? 'DDL 加载中' : 'DDL 暂不可用' }}</span>
         </div>
-        <Icon name="arrow" v-if="!adminPasscode"/>
+        <Icon name="arrow" v-if="!isAdmin"/>
         <div v-else class="course-actions">
           <details @keydown.esc="($event.currentTarget as HTMLDetailsElement).open = false" @focusout="closeMenu">
             <summary :aria-label="card.course + '的更多操作'">•••</summary>
             <div class="menu" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
-              <a v-if="adminPasscode && card.repoDir" :href="'https://github.com/Noeky/CheatSheet/tree/main/'+card.repoDir" target="_blank" rel="noopener">管理资料 ↗</a>
-              <button v-if="adminPasscode && card.isLive" class="admin-delete-btn" :disabled="!!deletingCode" @click="deleteCourse(card)">移除在线登记</button>
+              <a v-if="isAdmin && card.repoDir" :href="'https://github.com/Noeky/CheatSheet/tree/main/'+card.repoDir" target="_blank" rel="noopener">管理资料 ↗</a>
+              <button v-if="card.isLive" :disabled="submitting" @click="editItem(card)">编辑课程</button>
+              <button v-if="isAdmin && card.isLive" class="admin-delete-btn" :disabled="!!deletingCode" @click="deleteCourse(card)">移除在线登记</button>
             </div>
           </details>
         </div>

@@ -59,7 +59,7 @@ const courses = computed(() => {
     if (!code) continue
     const existing = byCode.get(code)
     if (existing?.link && !item.link?.endsWith('/')) continue
-    byCode.set(code, { ...item, courseCode: code, department: item.department || existing?.department })
+    byCode.set(code, { ...item, courseCode: code, course: existing?.course || item.course, department: existing?.department || item.department })
   }
   return [...byCode.values()].sort((a, b) => compareCourseCodes(a.courseCode, b.courseCode))
 })
