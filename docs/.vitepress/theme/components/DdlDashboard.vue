@@ -2,6 +2,7 @@
 import { selectedMajor } from '../major';
 import { courseMajors } from '../../../../data/majors.mjs';
 import { memberRequest, signedIn } from '../classSession';
+import ChoiceMenu from './ChoiceMenu.vue';
 import CourseFields from './CourseFields.vue';
 import { courseDetailLink, mergeDeadlines, normalizeCategory, ddlCourses, matchesCourse } from '../ddlCourses.mjs';
 import Icon from './Icon.vue';
@@ -243,6 +244,10 @@ const courseOptions = computed(() => {
     courseMajors(directory.get(option.code) ?? { courseCode: option.code }).includes(selectedMajor.value)
   );
 });
+
+const courseChoices = computed(() => courseOptions.value.map(row => ({
+  value: row.key, label: row.name || row.code, detail: row.name ? row.code : ''
+})));
 
 function matchesMajor(item: DdlItem) {
   return hasPresetCourse.value || !selectedMajor.value || normalizeCategory(item) !== '课程' ||
@@ -522,10 +527,8 @@ async function handleSubmit() {
     <div v-if="!compact" class="ddl-toolbar">
       <div v-if="!hasPresetCourse" class="ddl-filter-group">
         <label for="ddl-category">分类</label>
-        <select id="ddl-category" v-model="selectedCategory" class="ddl-select">
-          <option value="all">全部分类</option>
-          <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
-        </select>
+        <ChoiceMenu id="ddl-category" label="分类" v-model="selectedCategory"
+          :options="[{ value: 'all', label: '全部分类' }, ...categoryOptions]" />
       </div>
 
       <div
@@ -533,10 +536,8 @@ async function handleSubmit() {
         class="ddl-filter-group"
       >
         <label for="ddl-course">课程</label>
-        <select id="ddl-course" v-model="selectedCourse" class="ddl-select">
-          <option value="all">全部课程</option>
-          <option v-for="c in courseOptions" :key="c.key" :value="c.key">{{ c.label }}</option>
-        </select>
+        <ChoiceMenu id="ddl-course" label="课程" v-model="selectedCourse" searchable placeholder="搜索课程名称或编号"
+          :options="[{ value: 'all', label: '全部课程' }, ...courseChoices]" />
       </div>
 
       <div
@@ -544,18 +545,14 @@ async function handleSubmit() {
         class="ddl-filter-group"
       >
         <label for="ddl-class">教师 / 教学班</label>
-        <select id="ddl-class" v-model="selectedClass" class="ddl-select">
-          <option value="all">全部教师/教学班</option>
-          <option v-for="cls in classOptions" :key="cls" :value="cls">{{ cls }}</option>
-        </select>
+        <ChoiceMenu id="ddl-class" label="教师 / 教学班" v-model="selectedClass"
+          :options="[{ value: 'all', label: '全部教师/教学班' }, ...classOptions]" />
       </div>
 
       <div class="ddl-filter-group">
         <label for="ddl-type">类型</label>
-        <select id="ddl-type" v-model="selectedType" class="ddl-select">
-          <option value="all">全部类型</option>
-          <option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
-        </select>
+        <ChoiceMenu id="ddl-type" label="类型" v-model="selectedType"
+          :options="[{ value: 'all', label: '全部类型' }, ...availableTypes]" />
       </div>
 
       <div class="ddl-toolbar-right">
@@ -584,15 +581,11 @@ async function handleSubmit() {
         <div class="ddl-field ddl-field-row">
           <div>
             <label for="f-category">分类</label>
-            <select id="f-category" v-model="form.category">
-              <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
-            </select>
+            <ChoiceMenu id="f-category" label="分类" v-model="form.category" :options="categoryOptions" />
           </div>
           <div>
             <label for="f-type">类型</label>
-            <select id="f-type" v-model="form.type">
-              <option v-for="t in typeOptions" :key="t" :value="t">{{ t }}</option>
-            </select>
+            <ChoiceMenu id="f-type" label="类型" v-model="form.type" :options="typeOptions" />
           </div>
         </div>
         <div class="ddl-field ddl-field-row">

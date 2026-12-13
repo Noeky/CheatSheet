@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import ChoiceMenu from './ChoiceMenu.vue'
 import courseIndex from '../../data/course-index.json'
 import staticDdls from '../../data/ddls.json'
 import api from '../class-api.json'
@@ -43,8 +44,20 @@ const classes = computed(() => {
   }
   return [...seen.values()]
 })
-function changeCourse(field: 'code' | 'course', event: Event) {
-  const value = (event.target as HTMLInputElement).value
+const courseChoices = computed(() => courses.value.map(([id, name]) => ({
+  value: id, label: name, detail: id
+})))
+const teachers = computed(() => [...new Set(classes.value.map(c => c.teacher).filter((t): t is string => !!t))])
+const groups = computed(() => [...new Set(classes.value
+  .filter(c => !teacher.value || c.teacher === teacher.value)
+  .map(c => c.className).filter((g): g is string => !!g))])
+
+function pickCourse(item: {value: string; label: string}) {
+  if (code.value !== item.value) choose()
+  code.value = item.value
+  course.value = item.label
+}
+function changeCourse(field: 'code' | 'course', value: string) {
   const matches = courses.value.filter(pair => field === 'code' ? pair[0] === value.trim().toUpperCase() : pair[1] === value.trim())
   if (field === 'code') {
     code.value = value.toUpperCase()
@@ -67,13 +80,15 @@ function choose(item?: Entry) {
   <div v-if="unavailable" class="field-full" role="status">在线课程暂不可用，可以手动填写。</div>
   <div class="ddl-field">
     <label for="f-course">课程名称{{ upload ? ' *' : '' }}</label>
-    <input id="f-course" :value="course" @input="changeCourse('course', $event)" list="course-names" maxlength="60" placeholder="选择或输入课程名称" :required="upload" />
-    <datalist id="course-names"><option v-for="[id,name] in courses" :key="id" :value="name">{{ id }}</option></datalist>
+    <ChoiceMenu id="f-course" editable label="课程名称" :maxlength="60" placeholder="选择或输入课程名称"
+      :options="courseChoices" :model-value="course" :selected-value="code" :required="upload"
+      @update:model-value="changeCourse('course', $event)" @choose="pickCourse" />
   </div>
   <div class="ddl-field">
     <label for="f-course-code">课程编号{{ upload ? ' *' : '（可自动填入）' }}</label>
-    <input id="f-course-code" :value="code" @input="changeCourse('code', $event)" list="course-codes" maxlength="24" placeholder="如 00332300" :required="upload" />
-    <datalist id="course-codes"><option v-for="[id,name] in courses" :key="id" :value="id">{{ name }}</option></datalist>
+    <ChoiceMenu id="f-course-code" editable label="课程编号" :maxlength="24" placeholder="选择或输入编号"
+      :options="courseChoices" :model-value="code" :selected-value="code" :required="upload"
+      @update:model-value="changeCourse('code', $event)" @choose="pickCourse" />
   </div>
   <div class="field-full optional-divider">以下选填</div>
   <div v-if="classes.length" class="field-full choices">
@@ -85,11 +100,14 @@ function choose(item?: Entry) {
   </div>
   <div class="ddl-field secondary-field">
     <label for="f-teacher">任课教师</label>
-    <input id="f-teacher" v-model.trim="teacher" maxlength="30" list="teachers" placeholder="选择或输入姓名" />
-    <datalist id="teachers"><option v-for="name in new Set(classes.map(c => c.teacher).filter(Boolean))" :key="name" :value="name" /></datalist>
+    <ChoiceMenu id="f-teacher" editable label="任课教师" :maxlength="30" placeholder="选择或输入姓名"
+      :options="teachers" :model-value="teacher"
+      @update:model-value="teacher = $event.trim()" @choose="teacher = $event.value" />
   </div>
   <div class="ddl-field secondary-field">
     <label for="f-class">教学班</label>
-    <input id="f-class" v-model.trim="group" maxlength="30" placeholder="如 01 班" />
+    <ChoiceMenu id="f-class" editable label="教学班" :maxlength="30" placeholder="如 01 班"
+      :options="groups" :model-value="group"
+      @update:model-value="group = $event.trim()" @choose="group = $event.value" />
   </div>
 </template>

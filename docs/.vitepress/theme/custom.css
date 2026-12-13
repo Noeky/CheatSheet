@@ -130,7 +130,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .course-toolbar, .ddl-toolbar { margin-bottom: 20px; }
 .search-wrap { display: flex; position: relative; align-items: center; flex: 1; min-width: 0; }
 .search-wrap svg { position: absolute; left: 14px; color: var(--vp-c-text-2); }
-.vp-doc :is(.course-search,.ddl-select,.ddl-field input,.ddl-field select) {
+.vp-doc :is(.course-search,.ddl-field input) {
   width: 100%; min-width: 0; border: 1px solid var(--vp-c-divider); background: var(--panel); color: inherit;
   border-radius: 9px; padding: 8px 12px; height: 41px; font-size: 14px; line-height: 22px;
 }
@@ -163,7 +163,8 @@ button:disabled { opacity: .6; cursor: wait; }
   display: grid; position: absolute; z-index: 2; top: 45px; right: 0; background: var(--panel);
   border: 1px solid var(--vp-c-divider); border-radius: 12px; box-shadow: 0 8px 30px #1d101223; padding: 6px;
 }
-.course-actions .menu :is(a,button) { padding: 8px 14px; font-size: 14px; white-space: nowrap; text-align: left; color: inherit; }
+.course-actions .menu :is(a,button) { padding: 9px 12px; border-radius: 8px; font-size: 14px; white-space: nowrap; text-align: left; color: inherit; }
+.course-actions .menu .admin-delete-btn { color: var(--vp-c-brand-1); }
 .course-actions .menu > *:hover,.course-actions summary:hover { background: var(--vp-c-bg); }
 .course-head .back { font-size: 14px; }
 .course-head .section-title { margin: 21px 0 6px; }
@@ -188,7 +189,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .ddl-toggle { font-size: 14px; white-space: nowrap; }
 .ddl-filter-group { min-width: 0; max-width: 100%; }
 .ddl-filter-group label { position: absolute; width: 1px; height: 1px; overflow: hidden; }
-.vp-doc select.ddl-select,.ddl-field select { appearance: auto; max-width: 100%; cursor: pointer; }
+.ddl-filter-group .picker { max-width: min(230px, 100%); }
 .ddl-summary-bar { font-size: 14px; color: var(--vp-c-text-2); margin: 0 0 13px; flex-wrap: wrap; }
 .ddl-date-chip { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); padding: 3px 9px; border-radius: 7px; }
 .ddl-empty,.gallery-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; flex: 1; padding: 32px 12px; min-height: 190px; gap: 12px; text-align: center; }
