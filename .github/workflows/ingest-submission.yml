@@ -7,6 +7,10 @@ on:
 
 jobs:
   ingest:
+    # Start checkout only after the previous submission has updated main.
+    concurrency:
+      group: study-submissions
+      queue: max
     if: >-
       github.event.label.name == 'approved' &&
       (contains(github.event.issue.labels.*.name, 'submission') ||
@@ -52,6 +56,7 @@ jobs:
         run: npm run docs:build
 
       - name: Commit and push updated study files
+        id: publish
         if: steps.ingest.outputs.page_url
         run: |
           if [ -z "$(git status --porcelain docs/study)" ]; then
@@ -62,7 +67,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/study
           git commit -m "feat(study): ingest submission #${{ github.event.issue.number }} [skip ci]"
-          git push
+          # A maintainer can still update main during the build.
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            git fetch origin main
+            git rebase FETCH_HEAD
+          done
 
       - name: Comment and close Issue on success
         if: success() && steps.ingest.outputs.page_url
@@ -101,8 +112,8 @@ jobs:
               state_reason: 'completed'
             });
 
-      - name: Request corrections and remove approved label
-        if: failure() || steps.ingest.outputs.material_error
+      - name: Report ingestion errors before publication
+        if: (failure() && steps.publish.outcome != 'success') || steps.ingest.outputs.material_error
         uses: actions/github-script@v7
         env:
           MATERIAL_ERROR: ${{ steps.ingest.outputs.material_error }}
@@ -126,7 +137,7 @@ jobs:
               issue_number: context.issue.number,
               body: process.env.MATERIAL_ERROR
                 ? `**请补充学习资料**\n\n${process.env.MATERIAL_ERROR}\n\n修改后请联系维护同学重新审核。`
-                : `❌ **自动入库失败**，请检查表单字段或查看运行日志：${runUrl}`
+                : `自动入库未完成，请维护同学检查[运行日志](${runUrl})。暂时无需重新投稿。`
             });
 
   deploy:
