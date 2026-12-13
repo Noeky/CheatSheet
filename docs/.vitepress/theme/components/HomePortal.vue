@@ -28,7 +28,7 @@ const links = [
         <h1>班级共享资料库</h1>
         <div class="year">2024 级 2 班</div>
         <div class="cover-actions">
-          <a class="solid" :href="withBase('/upload')"><Icon name="upload" />上传资料</a>
+          <a class="solid" :href="withBase('/study/')"><Icon name="book" />浏览课程</a>
           <a class="outline-btn" :href="withBase('/ddl?add=1')">＋ 添加 DDL</a>
         </div>
       </div>

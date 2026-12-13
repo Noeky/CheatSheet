@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CourseFields from './CourseFields.vue';
-import { ddlCourses, matchesCourse } from '../ddlCourses.mjs';
+import { courseDetailLink, mergeDeadlines, normalizeCategory, ddlCourses, matchesCourse } from '../ddlCourses.mjs';
 import { useAdmin } from '../useAdmin';
 import Icon from './Icon.vue';
 import { computed, onUnmounted, onMounted, reactive, ref, watch } from 'vue';
@@ -173,7 +173,7 @@ function resolveCourseLink(item: DdlItem): string {
   if (!code && c) {
     candidates = courseIndex.filter((entry) => entry.course === c);
   }
-  if (candidates.length === 0) return '';
+  if (candidates.length === 0) return courseDetailLink(code);
 
   const cls = (item.className || '').trim();
   const t = (item.teacher || '').trim();
@@ -197,40 +197,9 @@ function resolveCourseLink(item: DdlItem): string {
   return (courseRoot || candidates[0]).link;
 }
 
-function normalizeCategory(item: DdlItem): string {
-  if (item.category) return item.category;
-  return item.course || item.courseCode ? '课程' : '班级事务';
-}
-
-const allItems = computed(() => {
-  const merged = new Map<string, DdlItem>();
-  for (const item of [...staticItems, ...liveItems.value]) {
-    if (!item || !item.title || !item.due) continue;
-    const category = normalizeCategory(item);
-    const courseCode = String(item.courseCode || '').trim().toUpperCase();
-    const key = [
-      category,
-      courseCode,
-      (item.course || '').trim(),
-      (item.className || '').trim(),
-      (item.teacher || '').trim(),
-      item.title.trim(),
-      item.due.trim()
-    ].join('|');
-    if (!merged.has(key)) {
-      merged.set(key, {
-        ...item,
-        course: item.course || (courseCode && (courseIndex.find(entry => entry.courseCode === courseCode)
-          || onlineCourses.value.find(entry => entry.courseCode === courseCode))?.course),
-        courseCode,
-        category
-      });
-    }
-  }
-  return Array.from(merged.values()).sort(
-    (a, b) => a.timestamp - b.timestamp || a.title.localeCompare(b.title, 'zh-CN')
-  );
-});
+const allItems = computed<DdlItem[]>(() => mergeDeadlines(
+  [...staticItems, ...liveItems.value], [...courseIndex, ...onlineCourses.value]
+));
 
 const selectedCategory = ref<string>('all');
 const selectedCourse = ref('all');
@@ -341,17 +310,9 @@ function matchesPresetCourse(item: DdlItem): boolean {
   const targetName = props.courseFilter.trim();
   if (!targetCode && !targetName) return true;
 
-  const itemCode = String(item.courseCode || '').trim().toUpperCase();
-  const itemName = String(item.course || '').trim();
   if (props.teacherFilter && item.teacher && props.teacherFilter !== item.teacher) return false;
   if (props.classFilter && item.className && item.className !== '公共/统一要求' && props.classFilter !== item.className) return false;
-  if (targetCode && itemCode) {
-    return itemCode === targetCode;
-  }
-  if (targetName) {
-    return itemName === targetName;
-  }
-  return false;
+  return matchesCourse(item, { code: targetCode, name: targetName });
 }
 
 function itemDueDate(item: DdlItem): string {

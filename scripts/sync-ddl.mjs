@@ -91,6 +91,12 @@ function collectClassFiles(dir) {
   return results;
 }
 
+// Each attachment is a resource. A submission with only notes or links counts once.
+function countMaterials(file) {
+  return fs.readFileSync(file, 'utf8').split('<div class="material">').slice(1)
+    .reduce((sum, post) => sum + Math.max(1, post.match(/<div class="attachment /g)?.length || 0), 0);
+}
+
 function readCourseDirEntries({ courseDir, urlPrefix, defaultCode, defaultSemester }) {
   const entries = [];
   const indexPath = path.join(courseDir, 'index.md');
@@ -119,6 +125,7 @@ function readCourseDirEntries({ courseDir, urlPrefix, defaultCode, defaultSemest
       department,
       className: '',
       teacher: '',
+      materialCount: countMaterials(indexPath),
       link: `${urlPrefix}/`,
       repoPath: toPosix(path.relative(ROOT_DIR, indexPath))
     });
@@ -159,6 +166,7 @@ function readCourseDirEntries({ courseDir, urlPrefix, defaultCode, defaultSemest
         className,
         teacher,
         link: `${urlPrefix}/classes/${classSlug}`,
+        materialCount: countMaterials(classPath),
         repoPath: toPosix(path.relative(ROOT_DIR, classPath))
       });
     }

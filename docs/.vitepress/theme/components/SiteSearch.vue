@@ -5,7 +5,7 @@ import localSearchIndex from '@localSearchIndex'
 import MiniSearch from 'minisearch'
 import catalog from '../../data/course-index.json'
 import api from '../class-api.json'
-import { compareCourseCodes } from '../ddlCourses.mjs'
+import { courseDetailLink, compareCourseCodes } from '../ddlCourses.mjs'
 import Icon from './Icon.vue'
 
 type Course = { courseCode: string; course: string; department?: string; link?: string }
@@ -74,7 +74,7 @@ const hits = computed(() => {
     matches.push({
       title: course || courseCode,
       detail: ['课程', courseCode, department, !link && '暂无资料'].filter(Boolean).join(' · '),
-      href: withBase(link || '/study/?course_code=' + encodeURIComponent(courseCode))
+      href: withBase(link || courseDetailLink(courseCode))
     })
   }
   const pages = index.value?.search(q) || []

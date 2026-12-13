@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import worker from '../worker/src/index.js';
 import { collectPdfs, formatAttachments } from './attachments.mjs';
-import { ddlCourses, matchesCourse } from '../docs/.vitepress/theme/ddlCourses.mjs';
+import { ddlCourses, matchesCourse, mergeDeadlines } from '../docs/.vitepress/theme/ddlCourses.mjs';
 
 test('PDF 预览只代理已收录的 GitHub 文件，下载保留原地址', async t => {
   const source = 'https://github.com/user-attachments/files/123/demo.pdf';
@@ -204,6 +204,8 @@ test('不同中文教师同班号分开入库，重复教师沿用原页面，�
   run('sync-ddl.mjs');
   const { items } = JSON.parse(fs.readFileSync(path.join(cwd, 'docs/.vitepress/data/course-index.json'), 'utf8'));
   assert.equal(items.length, 3);
+  assert.equal(items.find(i => !i.teacher).materialCount, 2);
+  assert.equal(items.find(i => i.teacher === '王老师').materialCount, 3);
   const doc = fs.readFileSync(path.join(cwd, items.find(i => i.teacher === '王老师').repoPath), 'utf8');
   assert.ok(doc.includes('<CourseHeader />') && doc.includes('第一讲') && doc.includes('第三讲'));
   assert.ok(!doc.includes('第二讲'));
@@ -212,4 +214,11 @@ test('不同中文教师同班号分开入库，重复教师沿用原页面，�
   assert.ok(doc.includes('第四讲') && doc.includes('由 小明 分享') && !doc.includes('全课笔记'));
   const shared = fs.readFileSync(path.join(cwd, 'docs/study/00332300/index.md'), 'utf8');
   assert.ok(shared.includes('全课笔记') && shared.includes('匿名分享') && !shared.includes('_No response_'));
+});
+
+test('课程目录与详情合并相同日程，按课程编号区分同名课程', () => {
+  const item = { courseCode: 'a1', course: '仿生机器人', title: '报告', due: '2026-12-22 18:40' };
+  const rows = mergeDeadlines([item, { ...item, courseCode: 'A1' }, { ...item, courseCode: 'A2' }]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.filter(row => matchesCourse(row, { code: 'A1', name: item.course })).length, 1);
 });

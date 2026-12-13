@@ -34,3 +34,41 @@ export function matchesCourse(item, option) {
   if (option.code && item.courseCode) return option.code === item.courseCode.trim().toUpperCase()
   return Boolean(option.name && option.name === item.course?.trim())
 }
+
+export function courseDetailLink(code) {
+  return code ? '/study/course.html?course_code=' + encodeURIComponent(code) : ''
+}
+
+export function normalizeCategory(item) {
+  if (item.category) return item.category;
+  return item.course || item.courseCode ? '课程' : '班级事务';
+}
+
+export function mergeDeadlines(rows, courses = []) {
+  const merged = new Map();
+  for (const item of rows) {
+    if (!item || !item.title || !item.due) continue;
+    const category = normalizeCategory(item);
+    const courseCode = String(item.courseCode || '').trim().toUpperCase();
+    const key = [
+      category,
+      courseCode,
+      (item.course || '').trim(),
+      (item.className || '').trim(),
+      (item.teacher || '').trim(),
+      item.title.trim(),
+      item.due.trim()
+    ].join('|');
+    if (!merged.has(key)) {
+      merged.set(key, {
+        ...item,
+        course: item.course || (courseCode && courses.find(entry => entry.courseCode === courseCode)?.course),
+        courseCode,
+        category
+      });
+    }
+  }
+  return Array.from(merged.values()).sort(
+    (a, b) => a.timestamp - b.timestamp || a.title.localeCompare(b.title, 'zh-CN')
+  );
+}

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useAdmin } from '../useAdmin';
-import { compareCourseCodes } from '../ddlCourses.mjs';
+import ddlData from '../../data/ddls.json';
+import { compareCourseCodes, courseDetailLink, mergeDeadlines, matchesCourse } from '../ddlCourses.mjs';
 import Icon from './Icon.vue';
 import { withBase } from 'vitepress';
 import courseIndexData from '../../data/course-index.json';
@@ -16,6 +17,7 @@ interface CourseIndexEntry {
   teacher?: string;
   link: string;
   repoPath?: string;
+  materialCount: number;
 }
 
 interface LiveCourseEntry {
@@ -33,6 +35,7 @@ interface CourseCard {
   link: string;
   repoDir: string;
   isLive: boolean;
+  materials: number;
   classes: { label: string; link: string }[];
 }
 
@@ -59,6 +62,35 @@ const form = reactive({
 
 const { adminPasscode, showAdminPrompt, adminInput, adminError, enableAdmin, exitAdmin } = useAdmin();
 const deletingCode = ref('');
+
+const deadlines = ref(mergeDeadlines(ddlData.items));
+const ddlStatus = ref(apiBaseUrl ? 'loading' : 'ready');
+const now = ref(0);
+let timer: number;
+onUnmounted(() => clearInterval(timer));
+
+onMounted(async () => {
+  now.value = Date.now();
+  timer = window.setInterval(() => { now.value = Date.now(); }, 30000);
+  if (!apiBaseUrl) return;
+  try {
+    const res = await fetch(apiBaseUrl + '/api/ddls', { signal: AbortSignal.timeout(9000) });
+    if (!res.ok) throw new Error();
+    const { items } = await res.json();
+    if (!Array.isArray(items)) throw new Error();
+    deadlines.value = mergeDeadlines([...ddlData.items, ...items]);
+    ddlStatus.value = 'ready';
+  } catch {
+    ddlStatus.value = 'failed';
+  }
+});
+
+const counts = computed(() => {
+  const pending = deadlines.value.filter(item => item.timestamp >= now.value);
+  return new Map(courses.value.map(card => [card.key, pending.filter(item =>
+    matchesCourse(item, { code: card.courseCode, name: card.course })
+  ).length]));
+});
 
 onMounted(async () => {
   keyword.value = new URLSearchParams(location.search).get('course_code') || '';
@@ -91,11 +123,13 @@ const courses = computed<CourseCard[]>(() => {
         link: '',
         repoDir: '',
         isLive: false,
+        materials: 0,
         classes: []
       };
       map.set(key, card);
     }
 
+    card.materials += entry.materialCount || 0;
     if (!card.repoDir && entry.repoPath) {
       card.repoDir = entry.repoPath.replace(/\/(classes\/[^/]+|index\.md)$/, '');
     }
@@ -127,7 +161,8 @@ const courses = computed<CourseCard[]>(() => {
       courseCode: code,
       course: live.course || code,
       department: live.department || '',
-      link: '',
+      link: courseDetailLink(code),
+      materials: 0,
       repoDir: '',
       isLive: true,
       classes: []
@@ -152,27 +187,6 @@ const filteredCourses = computed(() => {
       c.classes.some(cls => cls.label.toLowerCase().includes(q))
   );
 });
-
-function buildUploadUrl(card: CourseCard): string {
-  const params = new URLSearchParams({
-    course: card.course
-  });
-  if (card.courseCode) {
-    params.set('course_code', card.courseCode);
-  }
-  return withBase('/upload?' + params);
-}
-
-function buildAddDdlUrl(card: CourseCard): string {
-  const params = new URLSearchParams({
-    add: '1',
-    course: card.course
-  });
-  if (card.courseCode) {
-    params.set('course_code', card.courseCode);
-  }
-  return withBase(`/ddl?${params.toString()}`);
-}
 
 async function deleteCourse(card: CourseCard) {
   if (!card.courseCode || !apiBaseUrl || !adminPasscode.value) return;
@@ -296,7 +310,6 @@ async function handleSubmit() {
         aria-label="搜索课程" placeholder="课程、编号、院系或教师"
       /></label>
 
-      <a class="solid" :href="withBase('/upload')"><Icon name="upload"/>上传资料</a>
       <button type="button" class="ddl-add-btn" @click="toggleForm">
         {{ showForm ? '收起' : '+ 添加课程' }}
       </button>
@@ -405,22 +418,22 @@ async function handleSubmit() {
       <article v-for="card in filteredCourses" :key="card.key" class="course-card">
         <span class="symbol"><Icon name="book"/></span>
         <div class="course-copy">
-          <a v-if="card.link" :href="withBase(card.link)" class="course-name">{{ card.course }}</a>
-          <strong v-else class="course-name">{{ card.course }}</strong>
-          <div class="course-info">{{ [card.courseCode, card.department, !card.link && '暂无资料'].filter(Boolean).join('　·　') }}</div>
+          <a :href="withBase(card.link)" class="course-name">{{ card.course }}</a>
+          <div class="course-info">{{ [card.courseCode, card.department].filter(Boolean).join('　·　') }}</div>
           <div v-if="card.classes.length" class="class-links">
             <a v-for="cls in card.classes" :key="cls.link" :href="withBase(cls.link)">{{ cls.label }} ›</a>
           </div>
         </div>
-        <div class="course-actions">
-          <a class="solid" :href="card.link ? withBase(card.link) : buildUploadUrl(card)">
-            {{ card.link ? '查看资料' : '上传资料' }} <Icon name="arrow"/>
-          </a>
+        <div class="course-stats">
+          <span :class="{ populated: card.materials }">{{ card.materials }} 份资料</span>
+          <span v-if="ddlStatus === 'ready'" :class="{ pending: counts.get(card.key) }">{{ counts.get(card.key) }} 项待办 DDL</span>
+          <span v-else>{{ ddlStatus === 'loading' ? 'DDL 加载中' : 'DDL 暂不可用' }}</span>
+        </div>
+        <Icon name="arrow" v-if="!adminPasscode"/>
+        <div v-else class="course-actions">
           <details @keydown.esc="($event.currentTarget as HTMLDetailsElement).open = false" @focusout="closeMenu">
             <summary :aria-label="card.course + '的更多操作'">•••</summary>
             <div class="menu" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
-              <a v-if="card.link" :href="buildUploadUrl(card)">上传资料</a>
-              <a :href="buildAddDdlUrl(card)">添加 DDL</a>
               <a v-if="adminPasscode && card.repoDir" :href="'https://github.com/Noeky/CheatSheet/tree/main/'+card.repoDir" target="_blank" rel="noopener">管理资料 ↗</a>
               <button v-if="adminPasscode && card.isLive" class="admin-delete-btn" :disabled="!!deletingCode" @click="deleteCourse(card)">移除在线登记</button>
             </div>
