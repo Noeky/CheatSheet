@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { courseMajors, majorLabel, majors } from '../../../../data/majors.mjs';
-import MajorFilter from './MajorFilter.vue';
+import { selectedMajor } from '../major';
 import { memberRequest, isAdmin } from '../classSession';
 import { nextTick, computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import ddlData from '../../data/ddls.json';
@@ -52,7 +52,6 @@ const liveCourses = ref<LiveCourseEntry[]>([]);
 
 const unavailable = ref(false);
 const keyword = ref('');
-const selectedMajor = ref('');
 const showForm = ref(false);
 const submitting = ref(false);
 const formError = ref('');
@@ -305,7 +304,6 @@ async function handleSubmit() {
     form.courseCode = '';
     form.course = '';
     form.department = '';
-    if (selectedMajor.value && !form.majors.includes(selectedMajor.value)) selectedMajor.value = '';
     form.majors = [];
     formSuccess.value = (editing.value ? '已修改课程 ' : '已添加课程 ') + `${courseCode} · ${course}`;
     if (editing.value) cancelEdit();
@@ -320,7 +318,6 @@ async function handleSubmit() {
 
 <template>
   <div class="course-directory">
-    <MajorFilter v-model="selectedMajor" />
     <div class="course-toolbar">
       <label class="search-wrap"><Icon name="search" />
       <input

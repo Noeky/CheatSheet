@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import MajorFilter from './MajorFilter.vue';
+import { selectedMajor } from '../major';
 import { courseMajors } from '../../../../data/majors.mjs';
 import { memberRequest, signedIn } from '../classSession';
 import CourseFields from './CourseFields.vue';
@@ -146,7 +146,7 @@ onMounted(async () => {
     if (!Array.isArray(data.items)) throw new Error();
     return data.items;
   }
-  if (!props.compact && !hasPresetCourse.value) {
+  if (!hasPresetCourse.value) {
     loadItems('/api/courses')
       .then(items => { onlineCourses.value = items; })
       .catch(() => { coursesUnavailable.value = true; });
@@ -235,7 +235,6 @@ watch(
   }
 );
 
-const selectedMajor = ref('');
 const courseOptions = computed(() => {
   const all = ddlCourses([...onlineCourses.value, ...courseIndex, ...allItems.value]);
   if (!selectedMajor.value) return all;
@@ -246,7 +245,7 @@ const courseOptions = computed(() => {
 });
 
 function matchesMajor(item: DdlItem) {
-  return !selectedMajor.value || normalizeCategory(item) !== '课程' ||
+  return hasPresetCourse.value || !selectedMajor.value || normalizeCategory(item) !== '课程' ||
     courseOptions.value.some(option => matchesCourse(item, option));
 }
 
@@ -505,7 +504,6 @@ async function handleSubmit() {
     form.location = '';
     form.note = '';
     selectedDate.value = '';
-    if (data.item && !matchesMajor(data.item)) selectedMajor.value = '';
     selectedCategory.value = selectedCourse.value = selectedClass.value = selectedType.value = 'all';
     if (data.item?.timestamp < Date.now()) hideExpired.value = false;
     formSuccess.value = (editing.value ? '已修改「' : '已添加「') + title + '」';
@@ -521,7 +519,6 @@ async function handleSubmit() {
 
 <template>
   <div class="ddl-dashboard">
-    <MajorFilter v-if="!compact && !hasPresetCourse" v-model="selectedMajor" />
     <div v-if="!compact" class="ddl-toolbar">
       <div v-if="!hasPresetCourse" class="ddl-filter-group">
         <label for="ddl-category">分类</label>

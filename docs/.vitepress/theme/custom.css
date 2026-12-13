@@ -322,9 +322,16 @@ button:disabled { opacity: .6; cursor: wait; }
   .vp-doc .secondary-field input { height: 40px; }
 }
 .choices button[aria-pressed=true],.choices button:hover { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); border-color: currentColor; }
-@media (min-width: 768px) and (max-width: 920px) {
+@media (max-width: 440px) {
+  .VPNavBarTitle .title > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .VPNavBarTitle .title .logo { margin-right: 0; }
+  .VPNavBar .content .content-body { column-gap: 2px; }
+}
+@media (min-width: 768px) and (max-width: 1030px) {
   .VPNavBarSearch .DocSearch-Button-Keys,.VPNavBarSearch .DocSearch-Button-Placeholder { display: none; }
   .VPNavBarSearch .DocSearch-Button { padding: 0 8px; }
+  .VPNavBar .content-body .VPNavBarSearch { padding-left: 8px; }
+  .VPNavBar .VPNavBarMenu .VPNavBarMenuLink { padding: 0 7px; }
 }
 
 .VPFooter .copyright a { display: inline-block; margin-inline: 6px; }
