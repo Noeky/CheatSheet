@@ -18,3 +18,19 @@ id = "1b567a70677d457d9dc3909db328d94d"
 # 请通过 Wrangler Secrets 配置口令（切勿明文写入此文件）：
 # npx wrangler secret put CLASS_PASSCODE
 # npx wrangler secret put ADMIN_PASSCODE
+
+# Separate edge limits for PDF previews, including browser range requests.
+[[ratelimits]]
+name = "PDF_LIMIT"
+namespace_id = "8101"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "PDF_TOTAL"
+namespace_id = "8102"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "PDF_LARGE"
+namespace_id = "8103"
+simple = { limit = 15, period = 60 }

@@ -5,7 +5,66 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import worker from '../worker/src/index.js';
+import { collectPdfs, formatAttachments } from './attachments.mjs';
 import { ddlCourses, matchesCourse } from '../docs/.vitepress/theme/ddlCourses.mjs';
+
+test('PDF 预览只代理已收录的 GitHub 文件，下载保留原地址', async t => {
+  const source = 'https://github.com/user-attachments/files/123/demo.pdf';
+  const html = formatAttachments('[课件.pdf](' + source + ')\n[其他.pdf](https://example.org/a.pdf)');
+  const catalog = {};
+  collectPdfs(html, catalog);
+  assert.deepEqual(catalog, { 123: source });
+  assert.ok(html.includes('/api/pdf/123.pdf') && html.includes('<a download href="' + source + '"'));
+
+  const allowed = { limit: async () => ({ success: true }) };
+  const env = { ALLOWED_ORIGIN: 'https://noeky.github.io', PDF_LIMIT: allowed, PDF_TOTAL: allowed, PDF_LARGE: allowed };
+  const request = (headers = {}, path = '123.pdf', method = 'GET') => worker.fetch(
+    new Request('https://example.test/api/pdf/' + path, {
+      method, headers: { Referer: env.ALLOWED_ORIGIN + '/', ...headers }
+    }), env);
+  const calls = [];
+  let redirect = 'https://objects.githubusercontent.com/demo';
+  let type = 'application/pdf';
+  let size = 10;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options });
+    if (url === 'https://noeky.github.io/CheatSheet/pdf-index.json') return Response.json(catalog);
+    if (url === source) return Response.redirect(redirect);
+    const range = options.headers.has('Range');
+    return new Response(options.method === 'HEAD' ? null : range ? '%PDF-' : '%PDF-12345', {
+      status: range ? 206 : 200,
+      headers: { 'Content-Type': type, 'Content-Disposition': 'attachment',
+        'Content-Length': String(range ? 5 : size), ...(range && { 'Content-Range': 'bytes 0-4/' + size }) }
+    });
+  });
+  assert.equal((await request({ Referer: 'https://other.test/' })).status, 403);
+  assert.equal((await request({}, '123.pdf?url=other')).status, 404);
+  assert.equal((await request({ Range: 'bytes=0-4,6-8' })).status, 416);
+  assert.equal((await request({}, '123.pdf', 'POST')).status, 405);
+  env.PDF_LARGE = { limit: async () => ({ success: false }) };
+  assert.equal((await request({ Range: 'bytes=0-' })).status, 429);
+  assert.equal(calls.length, 0);
+  env.PDF_LARGE = allowed;
+  assert.equal((await request({}, '444.pdf')).status, 404);
+  assert.equal(calls.length, 1);
+  const result = await request({ Range: 'bytes=0-4', Cookie: 'test=1' });
+  assert.equal(result.status, 206);
+  assert.equal(await result.text(), '%PDF-');
+  assert.equal(result.headers.get('Content-Range'), 'bytes 0-4/10');
+  assert.match(result.headers.get('Content-Disposition'), /^inline/);
+  assert.equal(calls.at(-1).options.headers.get('Range'), 'bytes=0-4');
+  assert.ok(!calls.at(-1).options.headers.has('Cookie'));
+  assert.equal((await request({}, '123.pdf', 'HEAD')).status, 200);
+  assert.equal(await (await request()).text(), '%PDF-12345');
+  size = 26000000 + 1024 * 1024;
+  assert.equal((await request({ Range: 'bytes=0-4' })).status, 502);
+  size = 10;
+  type = 'text/html';
+  assert.equal((await request()).status, 502);
+  redirect = 'https://example.org/other';
+  assert.equal((await request()).status, 502);
+  assert.equal(calls.at(-1).url, source);
+});
 
 test('课程按编号自然升序排列，保留前导零并将无编号课程放到最后', () => {
   const courses = ddlCourses([

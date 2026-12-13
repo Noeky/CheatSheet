@@ -1,11 +1,23 @@
 import { defineConfig } from 'vitepress';
 import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { collectPdfs } from '../../scripts/attachments.mjs';
 
 export default defineConfig({
   lang: 'zh-CN',
   title: '班级共享资料库',
   description: '北京大学工学院2024级2班',
   base: '/CheatSheet/',
+  buildEnd({ pages, outDir }) {
+    const catalog: Record<string, string> = {};
+    for (const page of pages) {
+      if (!page.startsWith('study/') || !page.endsWith('.md')) continue;
+      const html = readFileSync(join(outDir, page.replace(/\.md$/, '.html')), 'utf8');
+      collectPdfs(html, catalog);
+    }
+    writeFileSync(join(outDir, 'pdf-index.json'), JSON.stringify(catalog));
+  },
   // Keep VitePress's index, navbar button and shortcuts. Only replace its results dialog.
   vite: {
     resolve: {

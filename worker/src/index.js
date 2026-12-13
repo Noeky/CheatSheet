@@ -1,3 +1,5 @@
+import { previewPdf } from './pdf.js';
+
 const ALLOWED_CATEGORIES = new Set(['课程', '班级事务', '学业/教务', '活动报名', '其他']);
 const ALLOWED_TYPES = new Set(['大作业', '考试', '平时作业', '实验', '报名', '填报', '事务', '其他']);
 const MAX_ITEMS = 500;
@@ -183,6 +185,7 @@ async function checkRateLimit(request, env) {
 
 export default {
   async fetch(request, env) {
+    if (new URL(request.url).pathname.startsWith('/api/pdf/')) return previewPdf(request, env);
     const corsHeaders = getCorsHeaders(request, env);
 
     if (request.method === 'OPTIONS') {
