@@ -1,0 +1,50 @@
+name: Auto-assign Issue collaborators
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 需要补充分配的 Issue 编号
+        type: number
+        required: true
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const repo = context.repo;
+            const issue_number = Number(context.payload.issue?.number ?? context.payload.inputs?.issue_number);
+            if (!Number.isSafeInteger(issue_number) || issue_number < 1) {
+              return core.setFailed('请填写有效的 Issue 编号');
+            }
+            const target = { ...repo, issue_number };
+            const { data: issue } = await github.rest.issues.get(target);
+            if (issue.pull_request || issue.state !== 'open') {
+              return core.notice('跳过 PR 或已关闭的 Issue');
+            }
+            const collaborators = await github.paginate(github.rest.repos.listCollaborators, {
+              ...repo, affiliation: 'all', per_page: 100
+            });
+            const assigned = new Set(issue.assignees.map(user => user.id));
+            const pending = collaborators
+              .filter(user => user.type === 'User' && !assigned.has(user.id))
+              .map(user => user.login)
+              .sort();
+            const assignees = pending.slice(0, Math.max(0, 10 - assigned.size));
+            if (pending.length > assignees.length) {
+              core.warning('负责人上限为 10 人，未能指派：' + pending.slice(assignees.length).join(', '));
+            }
+            core.info('Issue #' + issue_number + ' | collaborators: ' + collaborators.length +
+              ' | existing: ' + assigned.size + ' | adding: ' + assignees.length);
+            if (!assignees.length) return;
+            const { data: updated } = await github.rest.issues.addAssignees({ ...target, assignees });
+            const missing = assignees.filter(login => !updated.assignees.some(user => user.login === login));
+            if (missing.length) core.setFailed('未能指派：' + missing.join(', '));

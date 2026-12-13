@@ -6,6 +6,10 @@
 
 ## 1. 日常审核与自动入库流程
 
+新建或重新打开 Issue 时，工作流会自动指派当前仓库的所有人和协作者，跳过机器人并保留已有负责人。每条 Issue 最多 10 名负责人，超出时按用户名顺序补足空位，并在运行记录中列出未能指派的成员。
+
+如需为已打开的 Issue 补充分配，在 [Auto-assign Issue collaborators](https://github.com/Noeky/CheatSheet/actions/workflows/auto-assign.yml) 选择「Run workflow」，输入 Issue 编号即可。指派负责人不会自动批准投稿。
+
 同学提交 [上传学习资料 Issue](https://github.com/Noeky/CheatSheet/issues/new?template=submit-material.yml) 后：
 
 1. 检查提交内容是否包含隐私信息（学号、手机号、身份证号、未打码截图）或侵权整本教材。
