@@ -5,6 +5,7 @@ import localSearchIndex from '@localSearchIndex'
 import MiniSearch from 'minisearch'
 import catalog from '../../data/course-index.json'
 import api from '../class-api.json'
+import { compareCourseCodes } from '../ddlCourses.mjs'
 import Icon from './Icon.vue'
 
 type Course = { courseCode: string; course: string; department?: string; link?: string }
@@ -60,7 +61,7 @@ const courses = computed(() => {
     if (existing?.link && !item.link?.endsWith('/')) continue
     byCode.set(code, { ...item, courseCode: code, department: item.department || existing?.department })
   }
-  return [...byCode.values()]
+  return [...byCode.values()].sort((a, b) => compareCourseCodes(a.courseCode, b.courseCode))
 })
 
 const hits = computed(() => {

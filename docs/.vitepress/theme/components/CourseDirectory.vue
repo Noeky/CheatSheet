@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useAdmin } from '../useAdmin';
+import { compareCourseCodes } from '../ddlCourses.mjs';
 import Icon from './Icon.vue';
 import { withBase } from 'vitepress';
 import courseIndexData from '../../data/course-index.json';
@@ -135,8 +136,8 @@ const courses = computed<CourseCard[]>(() => {
 
   return Array.from(map.values()).sort(
     (a, b) =>
-      a.course.localeCompare(b.course, 'zh-CN') ||
-      a.courseCode.localeCompare(b.courseCode, 'en')
+      compareCourseCodes(a.courseCode, b.courseCode) ||
+      a.course.localeCompare(b.course, 'zh-CN')
   );
 });
 

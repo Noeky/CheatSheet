@@ -7,6 +7,15 @@ import { spawnSync } from 'node:child_process';
 import worker from '../worker/src/index.js';
 import { ddlCourses, matchesCourse } from '../docs/.vitepress/theme/ddlCourses.mjs';
 
+test('课程按编号自然升序排列，保留前导零并将无编号课程放到最后', () => {
+  const courses = ddlCourses([
+    { course: '未编号' }, { course: '弹性力学', courseCode: '00331540' },
+    { course: '课程十', courseCode: 'A10' }, { course: '课程二', courseCode: 'A2' },
+    { course: '数理统计', courseCode: '00334450' }, { course: '数学物理方法', courseCode: '00332242' }
+  ])
+  assert.deepEqual(courses.map(c => c.code), ['00331540', '00332242', '00334450', 'A2', 'A10', ''])
+})
+
 test('DDL 筛选保留未登记日程的课程，按编号合并并兼容旧日程', () => {
   const rows = [
     { courseCode: '001', course: '弹性力学' },

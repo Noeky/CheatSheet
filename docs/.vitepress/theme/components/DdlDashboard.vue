@@ -125,7 +125,7 @@ onMounted(async () => {
     const qCourse = (params.get('course') || '').trim();
     if (qCode || qCourse) {
       form.category = '课程';
-      form.type = '大作业';
+      form.type = '平时作业';
       form.teacher = params.get('teacher') || '';
       form.className = params.get('class_name') || '';
       if (qCode) form.courseCode = qCode;
@@ -255,7 +255,7 @@ watch(
   () => form.category,
   (cat) => {
     if (cat === '课程' && ['事务', '报名', '填报'].includes(form.type)) {
-      form.type = '大作业';
+      form.type = '平时作业';
     } else if (cat !== '课程' && ['大作业', '考试', '平时作业', '实验'].includes(form.type)) {
       form.type = '事务';
     }
@@ -459,7 +459,7 @@ async function handleSubmit() {
   }
 
   if (isCourse && !course && !courseCode) {
-    formError.value = '选择「课程」分类时请填写课程编号或关联课程名称。';
+    formError.value = '请选择或填写课程。';
     return;
   }
 
@@ -585,29 +585,28 @@ async function handleSubmit() {
     </div>
 
     <form v-if="!compact && showForm" class="ddl-form" @submit.prevent="handleSubmit">
-      <div class="ddl-form-grid">
+      <div class="ddl-form-grid ddl-quick">
         <div class="ddl-field">
-          <label for="f-title">事项名称 *</label>
-          <input id="f-title" v-model="form.title" type="text" maxlength="80" placeholder="例如：体测预约 / 期中大作业" required />
+          <label for="f-title">事项名称</label>
+          <input id="f-title" v-model="form.title" type="text" maxlength="80" placeholder="如第三次作业" required />
         </div>
-
-        <div class="ddl-field">
-          <label for="f-category">分类</label>
-          <select id="f-category" v-model="form.category">
-            <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
-          </select>
-        </div>
-
-        <div class="ddl-field">
-          <label for="f-type">类型</label>
-          <select id="f-type" v-model="form.type">
-            <option v-for="t in typeOptions" :key="t" :value="t">{{ t }}</option>
-          </select>
-        </div>
-
         <div class="ddl-field ddl-field-row">
           <div>
-            <label for="f-date">截止日期 *</label>
+            <label for="f-category">分类</label>
+            <select id="f-category" v-model="form.category">
+              <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+            </select>
+          </div>
+          <div>
+            <label for="f-type">类型</label>
+            <select id="f-type" v-model="form.type">
+              <option v-for="t in typeOptions" :key="t" :value="t">{{ t }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="ddl-field ddl-field-row">
+          <div>
+            <label for="f-date">截止日期</label>
             <input id="f-date" v-model="form.dueDate" type="date" required />
           </div>
           <div>
@@ -615,24 +614,21 @@ async function handleSubmit() {
             <input id="f-time" v-model="form.dueTime" type="time" />
           </div>
         </div>
-
+        <div class="ddl-field">
+          <label for="f-passcode">班级口令</label>
+          <input id="f-passcode" v-model="form.passcode" type="password" autocomplete="off" required />
+        </div>
         <CourseFields v-if="form.category === '课程'" :items="allItems" :directory="hasPresetCourse ? undefined : onlineCourses"
           v-model:course="form.course" v-model:code="form.courseCode"
           v-model:teacher="form.teacher" v-model:group="form.className" />
-
-        <div class="ddl-field">
+        <div v-else class="field-full optional-divider">以下选填</div>
+        <div class="ddl-field secondary-field">
           <label for="f-location">地点 / 提交方式</label>
-          <input id="f-location" v-model="form.location" type="text" maxlength="80" placeholder="例如：教学网 / 校内问卷" />
+          <input id="f-location" v-model="form.location" type="text" maxlength="80" placeholder="如教学网" />
         </div>
-
-        <div class="ddl-field">
+        <div class="ddl-field secondary-field">
           <label for="f-note">备注</label>
-          <input id="f-note" v-model="form.note" type="text" maxlength="200" placeholder="选填" />
-        </div>
-
-        <div class="ddl-field">
-          <label for="f-passcode">班级口令 *</label>
-          <input id="f-passcode" v-model="form.passcode" type="password" autocomplete="current-password" placeholder="输入班级口令" required />
+          <input id="f-note" v-model="form.note" type="text" maxlength="200" />
         </div>
       </div>
 
@@ -643,7 +639,7 @@ async function handleSubmit() {
       <div class="ddl-form-actions">
         <small class="ddl-privacy">日程公开可见，请隐去个人信息和口令。</small>
         <button type="submit" class="ddl-submit-btn" :disabled="submitting">
-          {{ submitting ? '提交中...' : '发布到共享看板' }}
+          {{ submitting ? '提交中...' : '发布 DDL' }}
         </button>
       </div>
     </form>

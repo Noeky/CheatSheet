@@ -298,8 +298,23 @@ button:disabled { opacity: .6; cursor: wait; }
 }
 
 .field-full { grid-column: 1 / -1; font-size: 14px; }
-.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.choices button { border: 1px solid var(--vp-c-divider); border-radius: 9px; padding: 7px 14px; overflow-wrap: anywhere; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button { border: 1px solid var(--vp-c-divider); border-radius: 8px; padding: 4px 10px; overflow-wrap: anywhere; font-size: 13px; }
+.ddl-form-grid { gap: 12px 16px; }
+.optional-divider { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--vp-c-text-2); line-height: 20px; }
+.optional-divider::after { content: ''; flex: 1; height: 1px; background: var(--vp-c-divider); }
+.secondary-field { gap: 3px; }
+.secondary-field label { font-size: 13px; color: var(--vp-c-text-2); }
+.vp-doc .secondary-field input { font-size: 14px; height: 36px; padding: 6px 10px; background: var(--vp-c-bg); }
+@media (min-width: 880px) {
+  .ddl-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ddl-quick > .ddl-field:not(.secondary-field) { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .ddl-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .ddl-form-grid > .ddl-field:not(.secondary-field) { grid-column: 1 / -1; }
+  .vp-doc .secondary-field input { height: 40px; }
+}
 .choices button[aria-pressed=true],.choices button:hover { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); border-color: currentColor; }
 @media (min-width: 768px) and (max-width: 920px) {
   .VPNavBarSearch .DocSearch-Button-Keys,.VPNavBarSearch .DocSearch-Button-Placeholder { display: none; }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import courseIndex from '../../data/course-index.json'
 import staticDdls from '../../data/ddls.json'
 import api from '../class-api.json'
+import { compareCourseCodes } from '../ddlCourses.mjs'
 
 interface Entry {
   courseCode?: string
@@ -17,9 +18,6 @@ const teacher = defineModel<string>('teacher', { required: true })
 const group = defineModel<string>('group', { required: true })
 const online = ref<Entry[]>([])
 const unavailable = ref(false)
-const addingClass = ref(false)
-const editingClass = ref(false)
-const teacherInput = ref<HTMLInputElement>()
 onMounted(async () => {
   if (props.directory || !api.apiBaseUrl) return
   try {
@@ -34,7 +32,7 @@ const courses = computed(() => {
   for (const row of entries.value) {
     if (row.courseCode && row.course && !map.has(row.courseCode)) map.set(row.courseCode, row.course)
   }
-  return [...map].sort((a,b) => a[1].localeCompare(b[1], 'zh-CN'))
+  return [...map].sort(([a], [b]) => compareCourseCodes(a, b))
 })
 const classes = computed(() => {
   const seen = new Map<string, Entry>()
@@ -57,19 +55,11 @@ function changeCourse(field: 'code' | 'course', event: Event) {
     if (matches.length === 1) code.value = matches[0][0]
     else if (courses.value.some(pair => pair[0] === code.value)) code.value = ''
   }
-  choose()
+  teacher.value = group.value = ''
 }
 function choose(item?: Entry) {
-  addingClass.value = false
-  editingClass.value = false
   teacher.value = item?.teacher || ''
   group.value = item?.className || ''
-}
-function addClass() {
-  if (addingClass.value) return teacherInput.value?.focus()
-  choose()
-  addingClass.value = true
-  nextTick(() => teacherInput.value?.focus())
 }
 </script>
 
@@ -81,28 +71,25 @@ function addClass() {
     <datalist id="course-names"><option v-for="[id,name] in courses" :key="id" :value="name">{{ id }}</option></datalist>
   </div>
   <div class="ddl-field">
-    <label for="f-course-code">课程编号{{ upload ? ' *' : '（与名称至少填一项）' }}</label>
-    <input id="f-course-code" :value="code" @input="changeCourse('code', $event)" list="course-codes" maxlength="24" placeholder="例如 04830050" :required="upload" />
+    <label for="f-course-code">课程编号{{ upload ? ' *' : '（可自动填入）' }}</label>
+    <input id="f-course-code" :value="code" @input="changeCourse('code', $event)" list="course-codes" maxlength="24" placeholder="如 00332300" :required="upload" />
     <datalist id="course-codes"><option v-for="[id,name] in courses" :key="id" :value="id">{{ name }}</option></datalist>
   </div>
-  <div class="field-full">
-    <span>教学班（选填）</span>
-    <div class="choices">
-      <button type="button" :aria-pressed="!addingClass && !teacher && !group" @click="choose()">全课共用</button>
+  <div class="field-full optional-divider">以下选填</div>
+  <div v-if="classes.length" class="field-full choices">
+      <button type="button" :aria-pressed="!teacher && !group" @click="choose()">全课共用</button>
       <button v-for="(item,i) in classes" :key="i" type="button"
         :aria-pressed="teacher === (item.teacher || '') && group === (item.className || '')" @click="choose(item)">
         {{ [item.teacher,item.className].filter(Boolean).join(' · ') }}
       </button>
-      <button type="button" :aria-pressed="addingClass" @click="addClass">＋ 新教师或教学班</button>
-    </div>
   </div>
-  <div v-if="addingClass || editingClass || teacher || group" class="ddl-field">
+  <div class="ddl-field secondary-field">
     <label for="f-teacher">任课教师</label>
-    <input id="f-teacher" ref="teacherInput" v-model.trim="teacher" @input="editingClass = true" maxlength="30" list="teachers" placeholder="选择或填写教师姓名" />
+    <input id="f-teacher" v-model.trim="teacher" maxlength="30" list="teachers" placeholder="选择或输入姓名" />
     <datalist id="teachers"><option v-for="name in new Set(classes.map(c => c.teacher).filter(Boolean))" :key="name" :value="name" /></datalist>
   </div>
-  <div v-if="addingClass || editingClass || teacher || group" class="ddl-field">
+  <div class="ddl-field secondary-field">
     <label for="f-class">教学班</label>
-    <input id="f-class" v-model.trim="group" @input="editingClass = true" maxlength="30" placeholder="例如 01 班" />
+    <input id="f-class" v-model.trim="group" maxlength="30" placeholder="如 01 班" />
   </div>
 </template>

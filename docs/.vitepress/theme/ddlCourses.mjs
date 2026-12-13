@@ -1,3 +1,10 @@
+const codeOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+export function compareCourseCodes(a, b) {
+  if (!a || !b) return Number(Boolean(b)) - Number(Boolean(a))
+  return codeOrder.compare(a, b) || a.localeCompare(b, 'en')
+}
+
 // Keep legacy deadlines that only have a course name or a course code.
 export function ddlCourses(rows) {
   const codes = new Map()
@@ -19,7 +26,7 @@ export function ddlCourses(rows) {
     label: name && counts.get(name) > 1 ? name + ' · ' + code : name || code
   }))
   for (const name of namesOnly) options.push({ key: 'name:' + name, code: '', name, label: name })
-  return options.sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
+  return options.sort((a, b) => compareCourseCodes(a.code, b.code) || a.label.localeCompare(b.label, 'zh-CN'))
 }
 
 export function matchesCourse(item, option) {
