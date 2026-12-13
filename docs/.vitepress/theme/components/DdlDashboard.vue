@@ -585,10 +585,6 @@ async function handleSubmit() {
     </div>
 
     <form v-if="!compact && showForm" class="ddl-form" @submit.prevent="handleSubmit">
-      <div class="ddl-privacy">
-        <strong>提交后，任何访客都能看到这条提醒。</strong>
-        请勿在标题、地点或备注中填写姓名、学号、联系方式、口令、提取码等敏感信息。
-      </div>
       <div class="ddl-form-grid">
         <div class="ddl-field">
           <label for="f-title">事项名称 *</label>
@@ -645,6 +641,7 @@ async function handleSubmit() {
       </div>
 
       <div class="ddl-form-actions">
+        <small class="ddl-privacy">日程公开可见，请隐去个人信息和口令。</small>
         <button type="submit" class="ddl-submit-btn" :disabled="submitting">
           {{ submitting ? '提交中...' : '发布到共享看板' }}
         </button>

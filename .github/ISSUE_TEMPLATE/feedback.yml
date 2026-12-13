@@ -1,36 +1,26 @@
-name: 💬 意见建议与问题反馈
-description: 提交资料库功能建议、希望补充某门课程资料、报错或隐私撤下申请
+name: 💬 意见建议
+description: 求资料、纠错或提建议
 title: "[意见建议] "
 labels: ["feedback"]
 body:
+  - type: textarea
+    id: detail
+    attributes:
+      label: 具体内容
+      description: 留言公开可见，请隐去个人信息。
+      placeholder: 如想找某门课的复习资料，或某个页面需要更正
+    validations:
+      required: true
   - type: markdown
     attributes:
-      value: |
-        感谢提出宝贵建议！本仓库为**公开仓库**，请勿在表单中填写学号、手机号等个人敏感信息。
+      value: "**以下选填，可直接提交**"
   - type: dropdown
     id: category
     attributes:
       label: 反馈类型
       options:
-        - 功能或结构建议
-        - 求某门课程/教学班资料
-        - 页面错误或 DDL 信息纠错
+        - 功能建议
+        - 求资料
+        - 页面或 DDL 纠错
         - 隐私/版权内容撤下申请
         - 其他
-    validations:
-      required: true
-  - type: textarea
-    id: detail
-    attributes:
-      label: 具体内容
-      description: 请尽可能清楚地描述你的建议或遇到的问题（如果是 DDL 纠错，请注明课程名、任课教师/教学班和正确时间）。
-      placeholder: 例如：希望能增加《高等数学》2026 秋季李老师班的复习资料和期末考试时间……
-    validations:
-      required: true
-  - type: checkboxes
-    id: privacy
-    attributes:
-      label: 公开仓库确认
-      options:
-        - label: 我确认以上内容不包含他人或自己的学号、身份证号、手机号等隐私信息
-          required: true

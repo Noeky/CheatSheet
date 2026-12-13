@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import courseIndex from '../../data/course-index.json'
 import staticDdls from '../../data/ddls.json'
 import api from '../class-api.json'
@@ -17,6 +17,9 @@ const teacher = defineModel<string>('teacher', { required: true })
 const group = defineModel<string>('group', { required: true })
 const online = ref<Entry[]>([])
 const unavailable = ref(false)
+const addingClass = ref(false)
+const editingClass = ref(false)
+const teacherInput = ref<HTMLInputElement>()
 onMounted(async () => {
   if (props.directory || !api.apiBaseUrl) return
   try {
@@ -54,11 +57,19 @@ function changeCourse(field: 'code' | 'course', event: Event) {
     if (matches.length === 1) code.value = matches[0][0]
     else if (courses.value.some(pair => pair[0] === code.value)) code.value = ''
   }
-  teacher.value = group.value = ''
+  choose()
 }
 function choose(item?: Entry) {
+  addingClass.value = false
+  editingClass.value = false
   teacher.value = item?.teacher || ''
   group.value = item?.className || ''
+}
+function addClass() {
+  if (addingClass.value) return teacherInput.value?.focus()
+  choose()
+  addingClass.value = true
+  nextTick(() => teacherInput.value?.focus())
 }
 </script>
 
@@ -75,23 +86,23 @@ function choose(item?: Entry) {
     <datalist id="course-codes"><option v-for="[id,name] in courses" :key="id" :value="id">{{ name }}</option></datalist>
   </div>
   <div class="field-full">
-    <span>教学班</span>
+    <span>教学班（选填）</span>
     <div class="choices">
-      <button type="button" :aria-pressed="!teacher && !group" @click="choose()">全课共用</button>
+      <button type="button" :aria-pressed="!addingClass && !teacher && !group" @click="choose()">全课共用</button>
       <button v-for="(item,i) in classes" :key="i" type="button"
         :aria-pressed="teacher === (item.teacher || '') && group === (item.className || '')" @click="choose(item)">
         {{ [item.teacher,item.className].filter(Boolean).join(' · ') }}
       </button>
-      <button type="button" @click="choose(); ($refs.teacherInput as HTMLInputElement).focus()">＋ 新教师或教学班</button>
+      <button type="button" :aria-pressed="addingClass" @click="addClass">＋ 新教师或教学班</button>
     </div>
   </div>
-  <div class="ddl-field">
-    <label for="f-teacher">任课教师（选填）</label>
-    <input id="f-teacher" ref="teacherInput" v-model.trim="teacher" maxlength="30" list="teachers" placeholder="选择或填写教师姓名" />
+  <div v-if="addingClass || editingClass || teacher || group" class="ddl-field">
+    <label for="f-teacher">任课教师</label>
+    <input id="f-teacher" ref="teacherInput" v-model.trim="teacher" @input="editingClass = true" maxlength="30" list="teachers" placeholder="选择或填写教师姓名" />
     <datalist id="teachers"><option v-for="name in new Set(classes.map(c => c.teacher).filter(Boolean))" :key="name" :value="name" /></datalist>
   </div>
-  <div class="ddl-field">
-    <label for="f-class">教学班（选填）</label>
-    <input id="f-class" v-model.trim="group" maxlength="30" placeholder="例如 01 班" />
+  <div v-if="addingClass || editingClass || teacher || group" class="ddl-field">
+    <label for="f-class">教学班</label>
+    <input id="f-class" v-model.trim="group" @input="editingClass = true" maxlength="30" placeholder="例如 01 班" />
   </div>
 </template>

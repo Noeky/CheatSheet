@@ -140,8 +140,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .course-copy,.ddl-copy,.course-head { min-width: 0; overflow-wrap: anywhere; }
 .course-copy .course-name { font-size: 20px; line-height: 1.45; font-weight: 600; color: var(--vp-c-text-1); }
 .course-copy a:hover,.ddl-copy a:hover, .vp-doc .course-actions .menu a:hover { color: var(--vp-c-brand-1); }
-.course-info,.library-note { font-size: 13px; color: var(--vp-c-text-2); margin-top: 4px; }
-.library-note { margin-top: 24px; }
+.course-info { font-size: 13px; color: var(--vp-c-text-2); margin-top: 4px; }
 .class-links, .course-tabs { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .class-links { margin-top: 8px; font-size: 14px; }
 .course-actions { margin-left: auto; }
@@ -218,8 +217,7 @@ button:disabled { opacity: .6; cursor: wait; }
 
 /* Forms and other sections */
 .ddl-form,.admin-bar { padding: 20px; margin-bottom: 20px; }
-.ddl-privacy { margin-bottom: 18px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--vp-c-brand-soft); color: var(--vp-c-text-1); font-size: 14px; line-height: 1.7; }
-.ddl-privacy strong { display: block; }
+.ddl-privacy, .upload-note { margin-right: auto; color: var(--vp-c-text-2); font-size: 13px; }
 .ddl-form-grid,.gallery-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .ddl-field,.ddl-field-row > div { display: grid; gap: 6px; min-width: 0; align-content: end; }
 .ddl-field label { font-size: 14px; }
@@ -327,6 +325,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .attachment>div { flex:1;min-width:0;overflow-wrap:anywhere; }
 .attachment b { font-size:15px;font-weight:550; }
 .attachment small { overflow-wrap:anywhere; display:block;font-size:12px;color:var(--vp-c-text-2); }
+.attachment:has(> a[href^="https://github.com/user-attachments/"]) small { display:none; }
 .vp-doc .attachment a { text-decoration:none;font-size:14px;white-space:nowrap; }
 .vp-doc .attachment a::after { display:none; }
 .vp-doc .attachment a[download] { background:var(--vp-c-brand-soft);padding:5px 12px;border-radius:8px; }

@@ -126,6 +126,13 @@ test('不同中文教师同班号分开入库，重复教师沿用原页面，�
   submit('王老师', '第一讲');
   submit('李老师', '第二讲');
   submit('王老师', '第三讲\n\n[习题.pdf](https://github.com/user-attachments/files/123/demo.pdf)');
+  const currentForm = (note, teacher, group, signature) => run('ingest-issue.mjs', [
+    '### 课程编号', '00332300', '### 课程名称', '工程流体力学',
+    '### 学习资料（必填）', note, '### 任课教师', teacher, '### 教学班', group,
+    '### 学期', '2026-fall', '### 署名', signature
+  ].join('\n\n'));
+  currentForm('全课笔记', '_No response_', '_No response_', '_No response_');
+  currentForm('第四讲', '王老师', '01班', '小明');
   run('sync-ddl.mjs');
   const { items } = JSON.parse(fs.readFileSync(path.join(cwd, 'docs/.vitepress/data/course-index.json'), 'utf8'));
   assert.equal(items.length, 3);
@@ -134,4 +141,7 @@ test('不同中文教师同班号分开入库，重复教师沿用原页面，�
   assert.ok(!doc.includes('第二讲'));
   assert.match(doc, /class="attachment pdf"/);
   assert.ok(doc.includes('习题.pdf') && doc.includes('预览') && doc.includes('下载'));
+  assert.ok(doc.includes('第四讲') && doc.includes('由 小明 分享') && !doc.includes('全课笔记'));
+  const shared = fs.readFileSync(path.join(cwd, 'docs/study/00332300/index.md'), 'utf8');
+  assert.ok(shared.includes('全课笔记') && shared.includes('匿名分享') && !shared.includes('_No response_'));
 });

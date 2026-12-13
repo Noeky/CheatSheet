@@ -1,39 +1,38 @@
-name: 📢 提交重要通知（含脱敏自检）
-description: 将班级事务、学业提醒或活动通知收录到资料库「重要通知」板块
+name: 📢 提交重要通知
+description: 发布班级事务、学业或活动通知
 title: "[重要通知] "
 labels: ["notice"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        > ⚠️ **请仅提交有权公开发布的通知。** 提交前请删除个人联系方式、学号名单、内部表格附件或仅限私下转发的敏感内容。
-
-        通知及附件不适用平台代码的 MIT 许可。请注明来源，详见[资料使用与版权说明](https://github.com/Noeky/CheatSheet/blob/main/docs/rights.md)。
   - type: input
     id: notice_title
     attributes:
       label: 通知标题
-      placeholder: 例如：2026 秋季学期期末缓考/选课退课时间提醒
+      placeholder: 如期末考试安排
     validations:
       required: true
   - type: input
     id: notice_date
     attributes:
-      label: 发布日期 & 重要程度
-      placeholder: 例如：2026-12-12 · 重要
+      label: 发布日期
+      placeholder: "2026-12-12"
     validations:
       required: true
   - type: textarea
     id: notice_body
     attributes:
-      label: 通知正文（已脱敏）
-      description: 保留关键时间、地点、办理流程与官方门户指引；不要包含个人手机号或微信号。
+      label: 通知正文
+      description: 通知公开可见，请隐去个人信息。
+      placeholder: 写明时间、地点和需要做的事
     validations:
       required: true
-  - type: checkboxes
-    id: desensitize
+  - type: markdown
     attributes:
-      label: 脱敏自检（必选）
+      value: "**以下选填，可直接提交**"
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 重要程度
       options:
-        - label: 我已删除通知中的个人姓名/学号/手机号/内部表格附件等敏感信息
-          required: true
+        - 普通
+        - 重要
+        - 紧急

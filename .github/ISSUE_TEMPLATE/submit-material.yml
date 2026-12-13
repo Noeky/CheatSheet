@@ -1,81 +1,54 @@
 name: 📚 上传学习资料
-description: 填写课程编号和课程名，直接拖拽 PDF/PPT 或粘贴北大网盘链接，审核后自动发布到对应课程页面
+description: 分享文件、链接或笔记
 title: "[资料投稿] "
 labels: ["submission"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        ### 免 PR 上传学习资料说明
-        资料权利仍归原权利人所有，平台代码的 MIT 许可不适用于投稿。请先阅读[资料使用与版权说明](https://github.com/Noeky/CheatSheet/blob/main/docs/rights.md)。
-
-        - 请填写教务系统中的 **课程编号**（同一门课不同老师也共用同一课程编号，用于唯一归档课程）。
-        - 可以直接在下方「学习资料」输入框**拖拽上传 PDF / PPT / 笔记 / 压缩包**，也可以粘贴**北大网盘链接**或文字笔记。
-        - 每个附件链接请单独占一行，审核后可显示文件卡片。
-        - 可自主选择是否填写「署名」，留空则页面上按匿名展示、不显示个人账号。GitHub Issue 仍会公开显示投稿账号。
-
   - type: input
     id: course_code
     attributes:
       label: 课程编号
-      description: 请填写北大课程编号（如 04830050，仅支持字母、数字、下划线和连字符）
-      placeholder: 例如：04830050
+      placeholder: "如 00332300"
     validations:
       required: true
-
   - type: input
     id: course
     attributes:
       label: 课程名称
-      description: 请填写课程中文全称
-      placeholder: 例如：数据结构与算法
+      placeholder: 如工程流体力学
     validations:
       required: true
-
-  - type: input
-    id: semester
-    attributes:
-      label: 学期标识（选填）
-      description: 例如 2026-fall、2027-spring
-      placeholder: "2026-fall"
-
-  - type: input
-    id: teacher
-    attributes:
-      label: 任课教师（选填，公共资料可留空）
-      description: 建议填写任课教师姓名，方便同班同学区分不同老师的资料
-      placeholder: 例如：张老师
-
-  - type: input
-    id: class_name
-    attributes:
-      label: 教学班（选填，公共资料可留空）
-      description: 如同一位老师开了多个班，可补充班号
-      placeholder: 例如：01班
-
-  - type: input
-    id: signature
-    attributes:
-      label: 署名（选填，留空则匿名展示）
-      description: 想留名字或昵称可填写；不想留署名直接留空，网站页面将不展示个人账号
-      placeholder: 例如：某某同学 / 留空则匿名
-
   - type: textarea
     id: materials
     attributes:
       label: 学习资料（必填）
-      description: |
-        **单个附件上限**：PDF、Word、PPT、ZIP 等文件 **25 MB**，图片（含 GIF）**10 MB**。超出限制的文件和视频建议上传至[北大网盘](https://disk.pku.edu.cn/)，再将分享链接粘贴到下方。请勿公开提取码。
-
-        请至少提供一个附件、网盘链接或文字笔记。上传完成后点「预览」确认链接可见。若上传失败，请删除失败提示后重试或改用网盘链接。
-      placeholder: |
-        例如：
-        - 期末复习整理（可直接拖拽 PDF 到此处）
-        - 课程录像与课件合集（北大网盘）：https://disk.pku.edu.cn/...
+      description: 单个文件上限 25 MB，图片 10 MB。大文件请用[北大网盘](https://disk.pku.edu.cn/)分享。
+      placeholder: 拖入文件、粘贴链接或写下笔记。每个附件单独一行，上传完成后可在预览中确认。
     validations:
       required: true
-
   - type: markdown
     attributes:
       value: |
-        **提交前提醒**　投稿公开可见。请只分享有权公开的资料，注明来源，遵守课程学术诚信要求，并隐去学号、联系方式等个人信息。
+        **以下选填，可直接提交**　教师和教学班留空时，全课共用。
+  - type: input
+    id: teacher
+    attributes:
+      label: 任课教师
+      placeholder: 如张老师
+  - type: input
+    id: class_name
+    attributes:
+      label: 教学班
+      placeholder: 如 01 班
+  - type: input
+    id: semester
+    attributes:
+      label: 学期
+      placeholder: "2026-fall"
+  - type: input
+    id: signature
+    attributes:
+      label: 署名
+      placeholder: 留空则在资料页匿名展示
+  - type: markdown
+    attributes:
+      value: 投稿和 GitHub 账号公开可见，请仅分享可公开的资料。[版权说明](https://github.com/Noeky/CheatSheet/blob/main/docs/rights.md)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { withBase } from 'vitepress'
 import CourseFields from './CourseFields.vue'
 import api from '../class-api.json'
 
@@ -27,6 +28,7 @@ function proceed() {
     return
   }
   const params = new URLSearchParams({
+    title: '[资料投稿] ' + course.value.trim(),
     template: 'submit-material.yml', course_code: code.value.trim(), course: course.value.trim(),
     teacher: teacher.value, class_name: group.value
   })
@@ -40,6 +42,9 @@ function proceed() {
       <CourseFields v-model:code="code" v-model:course="course" v-model:teacher="teacher" v-model:group="group" :items="items" upload />
     </div>
     <div v-if="error" class="ddl-feedback error" role="alert">{{ error }}</div>
-    <div class="ddl-form-actions"><button class="ddl-submit-btn">继续到 GitHub ↗</button></div>
+    <div class="ddl-form-actions">
+      <small class="upload-note">投稿公开可见 · <a :href="withBase('/rights')">版权说明</a></small>
+      <button class="ddl-submit-btn">下一步，上传资料 ↗</button>
+    </div>
   </form>
 </template>

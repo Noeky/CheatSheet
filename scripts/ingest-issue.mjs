@@ -87,6 +87,11 @@ function loadInput() {
 
 function parseIssueForm(body) {
   const labelToKey = new Map(Object.entries(KNOWN_LABELS).map(([k, v]) => [v, k]));
+  // The shorter labels follow the materials field in the current Issue form.
+  labelToKey.set('任课教师', 'teacher');
+  labelToKey.set('教学班', 'class_name');
+  labelToKey.set('学期', 'semester');
+  labelToKey.set('署名', 'signature');
   labelToKey.set('学习资料（可直接拖拽文件上传，或粘贴北大网盘链接与笔记）', 'materials');
   const sections = {};
   const lines = String(body || '').split(/\r?\n/);
