@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { memberRequest, isAdmin } from '../classSession';
+import { memberRequest, signedIn } from '../classSession';
 import CourseFields from './CourseFields.vue';
 import { courseDetailLink, mergeDeadlines, normalizeCategory, ddlCourses, matchesCourse } from '../ddlCourses.mjs';
 import Icon from './Icon.vue';
@@ -80,7 +80,7 @@ const submitting = ref(false);
 const formError = ref('');
 const formSuccess = ref('');
 
-const adminError = ref('');
+const deleteError = ref('');
 const editing = ref('');
 const formElement = ref<HTMLFormElement>();
 const deletingId = ref('');
@@ -353,25 +353,25 @@ function onSelectDate(dateStr: string) {
 }
 
 async function deleteDdl(item: DdlItem) {
-  if (!item.id || !apiBaseUrl || !isAdmin.value) return;
-  if (typeof window !== 'undefined' && !window.confirm(`确定删除「${item.title}」吗？`)) {
+  if (!item.id || !apiBaseUrl || !signedIn.value) return;
+  if (typeof window !== 'undefined' && !window.confirm(`确定从全班看板删除「${item.title}」吗？`)) {
     return;
   }
 
   deletingId.value = item.id;
-  adminError.value = '';
+  deleteError.value = '';
   try {
     const res = await memberRequest('/api/ddls/' + encodeURIComponent(item.id), undefined, 'DELETE');
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      adminError.value = data?.error || `删除失败（${res.status}）`;
+      deleteError.value = data?.error || `删除失败（${res.status}）`;
       return;
     }
     if (editing.value === item.id) cancelEdit();
     liveItems.value = liveItems.value.filter((x) => x.id !== item.id);
   } catch {
-    adminError.value = '删除请求失败，请稍后重试。';
+    deleteError.value = '删除请求失败，请稍后重试。';
   } finally {
     deletingId.value = '';
   }
@@ -384,10 +384,10 @@ function cancelEdit() {
   formError.value = '';
   showForm.value = false;
 }
-watch(isAdmin, ok => { if (!ok && editing.value) cancelEdit(); });
+watch(signedIn, ok => { if (!ok && editing.value) cancelEdit(); });
 
 function editItem(item: DdlItem) {
-  if (!item.id || !isAdmin.value) return;
+  if (!item.id || !signedIn.value) return;
   editing.value = item.id;
   Object.assign(form, {
     title: item.title, category: normalizeCategory(item), type: item.type,
@@ -634,8 +634,8 @@ async function handleSubmit() {
           </div>
         </div>
 
-        <div v-if="adminError" class="ddl-feedback error">
-          {{ adminError }}
+        <div v-if="deleteError" class="ddl-feedback error">
+          {{ deleteError }}
         </div>
 
         <div v-if="filteredItems.length > 0" class="ddl-list">
@@ -657,7 +657,7 @@ async function handleSubmit() {
             </div>
             <div class="ddl-status">
               <span class="ddl-badge">{{ getCountdownInfo(item).text }}</span>
-              <div v-if="!compact && isAdmin && item.id" class="edit-actions">
+              <div v-if="!compact && signedIn && item.id" class="edit-actions">
                 <button :disabled="submitting" @click="editItem(item)">编辑</button>
                 <button class="admin-delete-btn" :disabled="!!deletingId || submitting" @click="deleteDdl(item)">删除</button>
               </div>

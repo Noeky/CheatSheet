@@ -61,7 +61,13 @@ export async function logout() {
 // Only repeat a submission after an explicit rejection before any write.
 export async function memberRequest(path: string, body?: object, method: 'POST' | 'PUT' | 'DELETE' = 'POST', signal?: AbortSignal): Promise<Response | undefined> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (method !== 'POST' && !isAdmin.value) return new Response(null, { status: 403 })
+    if (method !== 'POST') {
+      if (!session.value || session.value.expiresAt <= Date.now()) {
+        setSession()
+        return new Response(null, { status: 401 })
+      }
+      if (!isAdmin.value && !path.startsWith('/api/ddls/')) return new Response(null, { status: 403 })
+    }
     if (!session.value || session.value.expiresAt <= Date.now()) {
       setSession()
       if (finish) return

@@ -131,7 +131,7 @@ npx wrangler kv namespace create CLASS_KV
 
 ```bash
 npx wrangler secret put CLASS_PASSCODE   # 发给班级同学填写的口令（防路人滥添）
-npx wrangler secret put ADMIN_PASSCODE   # 维护者删除误填 DDL 的口令
+npx wrangler secret put ADMIN_PASSCODE   # 维护者管理课程的口令
 # 可选：自定义拦截词（逗号分隔）
 # npx wrangler secret put BLOCKED_WORDS
 ```
@@ -158,7 +158,9 @@ npx wrangler deploy
 
 ### 维护者接口与删改命令
 
-Worker 同时提供 `/api/courses`（课程列表：`GET` / `POST` / `DELETE /api/courses/:courseCode`）与 `/api/ddls`（DDL 列表：`GET` / `POST` / `DELETE /api/ddls/:id`）。如需删除误填或违规条目，执行：
+在 DDL 看板登录后，班级成员和管理员均可编辑、删除所有在线日程。游客只能查看。课程登记的编辑、删除仍限管理员。
+
+日程接口为 `/api/ddls/:id`，课程接口为 `/api/courses/:courseCode`。使用 `PUT` 修改，使用 `DELETE` 删除。网站通过 `/api/session` 登录并携带会话凭证。维护者也可使用以下命令删除条目。
 
 ```bash
 # 删除 DDL（先查询 GET /api/ddls 获取 id）

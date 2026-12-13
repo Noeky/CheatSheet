@@ -257,7 +257,7 @@ test('管理员可原位修改，普通登录不能伪造管理身份', async ()
     const { item } = await (await request(path, data)).json();
     const target = path + '/' + (item.id || item.courseCode);
     const body = { ...data, ...update, role: 'admin' };
-    assert.equal((await request(target, body, 'PUT', member.token)).status, 403);
+    if (path === 'courses') assert.equal((await request(target, body, 'PUT', member.token)).status, 403);
     const res = await request(target, body, 'PUT', admin.token);
     assert.equal(res.status, 200);
     const changed = (await res.json()).item;
@@ -268,4 +268,27 @@ test('管理员可原位修改，普通登录不能伪造管理身份', async ()
     assert.equal((await request(target, null, 'DELETE', admin.token)).status, 200);
     assert.equal((await request(target, body, 'PUT', admin.token)).status, 404);
   }
+});
+
+test('班级成员可修改并删除他人登记的 DDL，游客及失效会话不可操作', async () => {
+  const request = mockService();
+  const entry = { title: '报告', due: '2027-01-02', category: '班级事务' };
+  const { item } = await (await request('ddls', entry)).json();
+  const path = 'ddls/' + item.id;
+  const update = { ...entry, passcode: undefined, due: '2027-01-04 13:00' };
+  const { token } = await (await request('session', {})).json();
+  for (const method of ['PUT', 'DELETE']) {
+    const res = await worker.fetch(new Request('https://local.test/api/' + path, {
+      method, body: JSON.stringify(update)
+    }), { CLASS_KV: {} });
+    assert.equal(res.status, 401);
+    assert.equal((await request(path, update, method, 'invalid')).status, 401);
+  }
+  const saved = await request(path, update, 'PUT', token);
+  assert.equal(saved.status, 200);
+  const changed = (await saved.json()).item;
+  assert.equal(changed.id, item.id);
+  assert.equal(changed.due, update.due);
+  assert.equal((await request(path, null, 'DELETE', token)).status, 200);
+  assert.deepEqual((await (await request('ddls', null, 'GET')).json()).items, []);
 });

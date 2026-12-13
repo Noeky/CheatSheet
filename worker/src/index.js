@@ -164,6 +164,14 @@ async function verifyMember(request, body, env, headers, adminOnly = false) {
   return verifyClassPasscode(request, body.passcode, env, headers);
 }
 
+function verifyDdlEditor(request, env, headers) {
+  if (request.headers.has('Authorization')) return verifyMember(request, null, env, headers);
+  // Retain the maintenance CLI's admin header without accepting anonymous edits.
+  const admin = request.headers.get('X-Admin-Passcode');
+  if (admin) return verifyAdminPasscode(request, admin, env, headers);
+  return jsonResponse({ error: '请先登录班级' }, 401, headers);
+}
+
 async function handleSession(request, env, headers) {
   const key = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (env.LOGIN_LIMIT && !(await env.LOGIN_LIMIT.limit({ key })).success) {
@@ -379,7 +387,9 @@ export default {
         return jsonResponse({ error: '请求体格式无效' }, 400, corsHeaders);
       }
 
-      const authError = await verifyMember(request, body, env, corsHeaders, editDdl);
+      const authError = editDdl
+        ? await verifyDdlEditor(request, env, corsHeaders)
+        : await verifyMember(request, body, env, corsHeaders);
       if (authError) return authError;
 
       const withinLimit = await checkRateLimit(request, env);
@@ -493,8 +503,11 @@ export default {
     }
 
     if (request.method === 'DELETE' && pathname.startsWith('/api/ddls/')) {
-      const adminError = await verifyMember(request, null, env, corsHeaders, true);
-      if (adminError) return adminError;
+      const authError = await verifyDdlEditor(request, env, corsHeaders);
+      if (authError) return authError;
+      if (!(await checkRateLimit(request, env))) {
+        return jsonResponse({ error: '操作过于频繁，请稍后再试' }, 429, corsHeaders);
+      }
 
       const targetId = decodeURIComponent(pathname.slice('/api/ddls/'.length)).trim();
       if (!targetId) {
