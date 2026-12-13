@@ -12,7 +12,7 @@ function error(message, status, extra = {}) {
 let catalog;
 async function lookup(id) {
   if (!catalog || catalog.until < Date.now()) {
-    const res = await fetch(INDEX, { redirect: 'error' });
+    const res = await fetch(INDEX, { redirect: 'manual', headers: { 'User-Agent': 'CheatSheet-PDF/1.0', Accept: 'application/json' } });
     if (!res.ok) throw new Error('Index unavailable');
     const entries = await res.json();
     catalog = { entries, until: Date.now() + 60000 };
