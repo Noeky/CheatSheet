@@ -64,6 +64,8 @@ teacher: 张老师
 
 ---
 
+首页显示 `docs/notices/index.md` 中的第一条通知。发布时按日期倒序排列，沿用 `- [标题](./文件名) <span>分类　YYYY-MM-DD</span>` 的格式。
+
 ## 3. 班级相册接口（`docs/gallery/albums.json`）
 
 班级活动照片统一托管在北大网盘。请先为网盘分享设置独立提取码。公开仓库的 `docs/gallery/albums.json` 只登记相册标题、唯一 ID 和公开说明。

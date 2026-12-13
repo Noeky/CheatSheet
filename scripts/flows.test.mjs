@@ -5,6 +5,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import worker from '../worker/src/index.js';
+import { ddlCourses, matchesCourse } from '../docs/.vitepress/theme/ddlCourses.mjs';
+
+test('DDL 筛选保留未登记日程的课程，按编号合并并兼容旧日程', () => {
+  const rows = [
+    { courseCode: '001', course: '弹性力学' },
+    { courseCode: '002', course: '数理统计' },
+    { courseCode: '003', course: '数理统计' },
+    { courseCode: '001' }, { course: '弹性力学' }, { course: '历史课程' }, {}
+  ];
+  const options = ddlCourses(rows);
+  assert.equal(options.length, 4);
+  const find = code => options.find(c => c.code === code);
+  assert.equal(find('001').label, '弹性力学');
+  assert.match(find('002').label, /002/);
+  assert.ok(matchesCourse(rows[3], find('001')) && matchesCourse(rows[4], find('001')));
+  assert.ok(!matchesCourse(rows[1], find('003')));
+  assert.equal(find('').name, '历史课程');
+});
 
 function mockService(db = new Map()) {
   const env = {

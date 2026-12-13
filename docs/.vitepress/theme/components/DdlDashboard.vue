@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CourseFields from './CourseFields.vue';
+import { ddlCourses, matchesCourse } from '../ddlCourses.mjs';
 import { useAdmin } from '../useAdmin';
 import Icon from './Icon.vue';
 import { computed, onUnmounted, onMounted, reactive, ref, watch } from 'vue';
@@ -62,6 +63,8 @@ const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
 const staticItems = (ddlData?.items ?? []) as DdlItem[];
 const courseIndex = (courseIndexData?.items ?? []) as CourseIndexEntry[];
 const liveItems = ref<DdlItem[]>([]);
+const onlineCourses = ref<Pick<CourseIndexEntry, 'courseCode' | 'course'>[]>([]);
+const coursesUnavailable = ref(false);
 const nowMs = ref<number>(
   ddlData?.generatedAt ? new Date(ddlData.generatedAt).getTime() : 0
 );
@@ -82,8 +85,8 @@ const deletingId = ref('');
 
 const form = reactive({
   title: '',
-  category: hasPresetCourse.value ? '课程' : '班级事务',
-  type: hasPresetCourse.value ? '大作业' : '事务',
+  category: '课程',
+  type: '平时作业',
   dueDate: '',
   dueTime: '23:59',
   courseCode: props.courseCodeFilter ? props.courseCodeFilter.toUpperCase() : '',
@@ -138,6 +141,11 @@ onMounted(async () => {
     const data = await res.json();
     if (!Array.isArray(data.items)) throw new Error();
     return data.items;
+  }
+  if (!props.compact && !hasPresetCourse.value) {
+    loadItems('/api/courses')
+      .then(items => { onlineCourses.value = items; })
+      .catch(() => { coursesUnavailable.value = true; });
   }
   try {
     liveItems.value = [...await loadItems('/api/ddls'), ...liveItems.value];
@@ -212,7 +220,8 @@ const allItems = computed(() => {
     if (!merged.has(key)) {
       merged.set(key, {
         ...item,
-        course: item.course || (courseCode && courseIndex.find(entry => entry.courseCode === courseCode)?.course),
+        course: item.course || (courseCode && (courseIndex.find(entry => entry.courseCode === courseCode)
+          || onlineCourses.value.find(entry => entry.courseCode === courseCode))?.course),
         courseCode,
         category
       });
@@ -224,7 +233,7 @@ const allItems = computed(() => {
 });
 
 const selectedCategory = ref<string>('all');
-const selectedCourse = ref<string>(props.courseFilter || 'all');
+const selectedCourse = ref('all');
 const selectedClass = ref<string>('all');
 const selectedType = ref<string>('all');
 const hideExpired = ref<boolean>(true);
@@ -232,7 +241,7 @@ const hideExpired = ref<boolean>(true);
 watch(
   () => [props.courseFilter, props.courseCodeFilter],
   ([nameVal, codeVal]) => {
-    selectedCourse.value = nameVal || 'all';
+    selectedCourse.value = 'all';
     selectedClass.value = 'all';
     if (nameVal || codeVal) {
       form.category = '课程';
@@ -253,13 +262,10 @@ watch(
   }
 );
 
-const courseOptions = computed(() => {
-  const set = new Set<string>();
-  for (const item of allItems.value) {
-    if (item.course || item.courseCode) set.add(item.course || item.courseCode!);
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
-});
+const courseOptions = computed(() => ddlCourses([...courseIndex, ...onlineCourses.value, ...allItems.value]));
+const activeCourse = computed(() => courseOptions.value.find(c => c.key === selectedCourse.value));
+const courseHasNoDeadlines = computed(() => activeCourse.value && !unavailable.value &&
+  !allItems.value.some(item => matchesCourse(item, activeCourse.value)));
 
 function classLabel(item: DdlItem): string {
   return [item.teacher, item.className].filter(Boolean).join(' · ');
@@ -269,9 +275,7 @@ const classOptions = computed(() => {
   const set = new Set<string>();
   for (const item of allItems.value) {
     if (!item.course && !item.courseCode) continue;
-    if (selectedCourse.value !== 'all' && (item.course || item.courseCode) !== selectedCourse.value) {
-      continue;
-    }
+    if (hasPresetCourse.value ? !matchesPresetCourse(item) : !matchesCourse(item, activeCourse.value)) continue;
     const label = classLabel(item);
     if (label) set.add(label);
   }
@@ -365,9 +369,7 @@ const attributeFilteredItems = computed(() =>
     ) {
       return false;
     }
-    if (!hasPresetCourse.value && selectedCourse.value !== 'all' && (item.course || item.courseCode) !== selectedCourse.value) {
-      return false;
-    }
+    if (!hasPresetCourse.value && !matchesCourse(item, activeCourse.value)) return false;
     if (selectedClass.value !== 'all' && classLabel(item) !== selectedClass.value) return false;
     if (selectedType.value !== 'all' && item.type !== selectedType.value) return false;
     return true;
@@ -422,6 +424,15 @@ async function deleteDdl(item: DdlItem) {
 
 function toggleForm() {
   showForm.value = !showForm.value;
+  const course = activeCourse.value;
+  if (showForm.value && course && !form.title && !form.note && !form.dueDate) {
+    form.category = '课程';
+    if (form.courseCode !== course.code || form.course !== course.name) {
+      form.teacher = form.className = '';
+    }
+    form.courseCode = course.code;
+    form.course = course.name;
+  }
   formError.value = '';
   formSuccess.value = '';
 }
@@ -533,7 +544,7 @@ async function handleSubmit() {
         <label for="ddl-course">课程</label>
         <select id="ddl-course" v-model="selectedCourse" class="ddl-select">
           <option value="all">全部课程</option>
-          <option v-for="c in courseOptions" :key="c" :value="c">{{ c }}</option>
+          <option v-for="c in courseOptions" :key="c.key" :value="c.key">{{ c.label }}</option>
         </select>
       </div>
 
@@ -568,11 +579,16 @@ async function handleSubmit() {
       </div>
     </div>
 
+    <div v-if="coursesUnavailable" class="ddl-feedback error" role="status">在线课程目录暂时不可用，仍可筛选已有日程或手动填写课程。</div>
     <div v-if="formSuccess" class="ddl-feedback success">
       {{ formSuccess }}
     </div>
 
     <form v-if="!compact && showForm" class="ddl-form" @submit.prevent="handleSubmit">
+      <div class="ddl-privacy">
+        <strong>提交后，任何访客都能看到这条提醒。</strong>
+        请勿在标题、地点或备注中填写姓名、学号、联系方式、口令、提取码等敏感信息。
+      </div>
       <div class="ddl-form-grid">
         <div class="ddl-field">
           <label for="f-title">事项名称 *</label>
@@ -604,7 +620,7 @@ async function handleSubmit() {
           </div>
         </div>
 
-        <CourseFields v-if="form.category === '课程'" :items="allItems"
+        <CourseFields v-if="form.category === '课程'" :items="allItems" :directory="hasPresetCourse ? undefined : onlineCourses"
           v-model:course="form.course" v-model:code="form.courseCode"
           v-model:teacher="form.teacher" v-model:group="form.className" />
 
@@ -630,7 +646,7 @@ async function handleSubmit() {
 
       <div class="ddl-form-actions">
         <button type="submit" class="ddl-submit-btn" :disabled="submitting">
-          {{ submitting ? '提交中...' : '确认添加' }}
+          {{ submitting ? '提交中...' : '发布到共享看板' }}
         </button>
       </div>
     </form>
@@ -715,6 +731,7 @@ async function handleSubmit() {
           <span class="symbol"><Icon name="check"/></span>
           <strong v-if="loading">正在加载日程…</strong>
           <strong v-else-if="selectedDate">{{ selectedDate }} 没有符合条件的日程</strong>
+          <strong v-else-if="courseHasNoDeadlines">{{ activeCourse?.label }} 暂未登记 DDL</strong>
           <strong v-else>{{ unavailable ? '暂无静态日程' : allItems.length ? '没有符合条件的日程' : '暂无待办事项' }}</strong>
           <button v-if="selectedDate" class="ddl-empty-reset" @click="selectedDate = ''">清除日期筛选</button>
           <a v-else-if="compact" :href="addLink">＋ 添加 DDL</a>

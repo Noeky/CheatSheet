@@ -10,7 +10,7 @@ interface Entry {
   teacher?: string
   className?: string
 }
-const props = defineProps<{ items: Entry[], upload?: boolean }>()
+const props = defineProps<{ items: Entry[], upload?: boolean, directory?: Entry[] }>()
 const code = defineModel<string>('code', { required: true })
 const course = defineModel<string>('course', { required: true })
 const teacher = defineModel<string>('teacher', { required: true })
@@ -18,14 +18,14 @@ const group = defineModel<string>('group', { required: true })
 const online = ref<Entry[]>([])
 const unavailable = ref(false)
 onMounted(async () => {
-  if (!api.apiBaseUrl) return
+  if (props.directory || !api.apiBaseUrl) return
   try {
     const res = await fetch(api.apiBaseUrl.replace(/\/+$/, '') + '/api/courses', { signal: AbortSignal.timeout(9000) })
     if (!res.ok) throw new Error()
     online.value = (await res.json()).items
   } catch { unavailable.value = true }
 })
-const entries = computed<Entry[]>(() => [...courseIndex.items, ...online.value, ...staticDdls.items, ...props.items])
+const entries = computed<Entry[]>(() => [...courseIndex.items, ...(props.directory ?? online.value), ...staticDdls.items, ...props.items])
 const courses = computed(() => {
   const map = new Map<string, string>()
   for (const row of entries.value) {

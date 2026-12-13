@@ -105,6 +105,22 @@ button:disabled { opacity: .6; cursor: wait; }
 .shortcuts a:nth-child(2) .symbol { background: #fcf0dc; color: #96621f; }
 .shortcuts a:nth-child(3) .symbol { background: #e2f2ee; color: #247366; }
 .shortcuts a:nth-child(4) .symbol { background: #eeebfa; color: #66529e; }
+.shortcuts.has-notice { margin-bottom: 14px; }
+.latest-notice {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 26px; padding: 10px 16px;
+  font-size: 14px; line-height: 24px; color: var(--vp-c-text-1);
+  background: var(--vp-c-brand-soft); border-radius: 10px;
+}
+.latest-notice strong { display: flex; align-items: center; gap: 7px; color: var(--accent); white-space: nowrap; }
+.latest-notice span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.latest-notice time { margin-left: auto; color: var(--vp-c-text-2); font-size: 13px; white-space: nowrap; }
+.latest-notice svg { width: 17px; flex: none; color: var(--accent); }
+.latest-notice:hover span { color: var(--accent); text-decoration: underline; }
+@media (max-width: 600px) {
+  .latest-notice { gap: 8px; padding: 9px 11px; margin-bottom: 20px; font-size: 13px; }
+  .latest-notice > svg { display: none; }
+  .latest-notice strong { gap: 4px; }
+}
 .portal h2 { font-size: 23px; line-height: 32px; font-weight: 650; }
 .portal .section-title { margin-bottom: 16px; }
 .portal .section-title a, .ddl-empty a, .ddl-empty-reset, .admin-status { color: var(--vp-c-brand-1); font-size: 14px; }
@@ -202,6 +218,8 @@ button:disabled { opacity: .6; cursor: wait; }
 
 /* Forms and other sections */
 .ddl-form,.admin-bar { padding: 20px; margin-bottom: 20px; }
+.ddl-privacy { margin-bottom: 18px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--vp-c-brand-soft); color: var(--vp-c-text-1); font-size: 14px; line-height: 1.7; }
+.ddl-privacy strong { display: block; }
 .ddl-form-grid,.gallery-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .ddl-field,.ddl-field-row > div { display: grid; gap: 6px; min-width: 0; align-content: end; }
 .ddl-field label { font-size: 14px; }
