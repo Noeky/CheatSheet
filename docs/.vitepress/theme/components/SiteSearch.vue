@@ -8,7 +8,8 @@ import api from '../class-api.json'
 import { courseDetailLink, compareCourseCodes } from '../ddlCourses.mjs'
 import Icon from './Icon.vue'
 
-type Course = { courseCode: string; course: string; department?: string; link?: string }
+import { courseMajors, majorLabel } from '../../../../data/majors.mjs'
+type Course = { majors?: string[]; courseCode: string; course: string; department?: string; link?: string }
 type Hit = { title: string; detail: string; href: string }
 const emit = defineEmits<{ close: [] }>()
 const { localeIndex } = useData()
@@ -59,7 +60,7 @@ const courses = computed(() => {
     if (!code) continue
     const existing = byCode.get(code)
     if (existing?.link && !item.link?.endsWith('/')) continue
-    byCode.set(code, { ...item, courseCode: code, course: existing?.course || item.course, department: existing?.department || item.department })
+    byCode.set(code, { ...item, majors: existing?.majors ?? item.majors, courseCode: code, course: existing?.course || item.course, department: existing?.department || item.department })
   }
   return [...byCode.values()].sort((a, b) => compareCourseCodes(a.courseCode, b.courseCode))
 })
@@ -70,10 +71,10 @@ const hits = computed(() => {
   const matches: Hit[] = []
   for (const row of courses.value) {
     const { course, courseCode, department, link } = row
-    if (![course, courseCode, department].some(v => v?.toLowerCase().includes(q))) continue
+    if (![course, courseCode, department, ...courseMajors(row)].some(v => v?.toLowerCase().includes(q))) continue
     matches.push({
       title: course || courseCode,
-      detail: ['课程', courseCode, department, !link && '暂无资料'].filter(Boolean).join(' · '),
+      detail: ['课程', courseCode, majorLabel(row) || department, !link && '暂无资料'].filter(Boolean).join(' · '),
       href: withBase(link || courseDetailLink(courseCode))
     })
   }

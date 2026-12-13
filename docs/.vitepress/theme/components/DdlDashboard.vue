@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MajorFilter from './MajorFilter.vue';
+import { courseMajors } from '../../../../data/majors.mjs';
 import { memberRequest, signedIn } from '../classSession';
 import CourseFields from './CourseFields.vue';
 import { courseDetailLink, mergeDeadlines, normalizeCategory, ddlCourses, matchesCourse } from '../ddlCourses.mjs';
@@ -34,6 +36,7 @@ interface DdlItem {
 interface CourseIndexEntry {
   courseCode: string;
   course: string;
+  majors?: string[];
   semester?: string;
   className?: string;
   teacher?: string;
@@ -63,7 +66,7 @@ const apiBaseUrl = String(ddlApiConfig?.apiBaseUrl || '')
 const staticItems = (ddlData?.items ?? []) as DdlItem[];
 const courseIndex = (courseIndexData?.items ?? []) as CourseIndexEntry[];
 const liveItems = ref<DdlItem[]>([]);
-const onlineCourses = ref<Pick<CourseIndexEntry, 'courseCode' | 'course'>[]>([]);
+const onlineCourses = ref<Pick<CourseIndexEntry, 'courseCode' | 'course' | 'majors'>[]>([]);
 const coursesUnavailable = ref(false);
 const nowMs = ref<number>(
   ddlData?.generatedAt ? new Date(ddlData.generatedAt).getTime() : 0
@@ -232,7 +235,25 @@ watch(
   }
 );
 
-const courseOptions = computed(() => ddlCourses([...onlineCourses.value, ...courseIndex, ...allItems.value]));
+const selectedMajor = ref('');
+const courseOptions = computed(() => {
+  const all = ddlCourses([...onlineCourses.value, ...courseIndex, ...allItems.value]);
+  if (!selectedMajor.value) return all;
+  const directory = new Map(onlineCourses.value.map(row => [row.courseCode, row]));
+  return all.filter(option =>
+    courseMajors(directory.get(option.code) ?? { courseCode: option.code }).includes(selectedMajor.value)
+  );
+});
+
+function matchesMajor(item: DdlItem) {
+  return !selectedMajor.value || normalizeCategory(item) !== '课程' ||
+    courseOptions.value.some(option => matchesCourse(item, option));
+}
+
+watch(selectedMajor, () => {
+  selectedCourse.value = selectedClass.value = 'all';
+  selectedDate.value = '';
+});
 const activeCourse = computed(() => courseOptions.value.find(c => c.key === selectedCourse.value));
 const courseHasNoDeadlines = computed(() => activeCourse.value && !unavailable.value &&
   !allItems.value.some(item => matchesCourse(item, activeCourse.value)));
@@ -244,7 +265,7 @@ function classLabel(item: DdlItem): string {
 const classOptions = computed(() => {
   const set = new Set<string>();
   for (const item of allItems.value) {
-    if (!item.course && !item.courseCode) continue;
+    if (!matchesMajor(item) || (!item.course && !item.courseCode)) continue;
     if (hasPresetCourse.value ? !matchesPresetCourse(item) : !matchesCourse(item, activeCourse.value)) continue;
     const label = classLabel(item);
     if (label) set.add(label);
@@ -324,6 +345,7 @@ function itemDueDate(item: DdlItem): string {
 
 const attributeFilteredItems = computed(() =>
   allItems.value.filter((item) => {
+    if (!matchesMajor(item)) return false;
     if (hasPresetCourse.value && !matchesPresetCourse(item)) return false;
     if (
       !hasPresetCourse.value &&
@@ -483,6 +505,7 @@ async function handleSubmit() {
     form.location = '';
     form.note = '';
     selectedDate.value = '';
+    if (data.item && !matchesMajor(data.item)) selectedMajor.value = '';
     selectedCategory.value = selectedCourse.value = selectedClass.value = selectedType.value = 'all';
     if (data.item?.timestamp < Date.now()) hideExpired.value = false;
     formSuccess.value = (editing.value ? '已修改「' : '已添加「') + title + '」';
@@ -498,6 +521,7 @@ async function handleSubmit() {
 
 <template>
   <div class="ddl-dashboard">
+    <MajorFilter v-if="!compact && !hasPresetCourse" v-model="selectedMajor" />
     <div v-if="!compact" class="ddl-toolbar">
       <div v-if="!hasPresetCourse" class="ddl-filter-group">
         <label for="ddl-category">分类</label>

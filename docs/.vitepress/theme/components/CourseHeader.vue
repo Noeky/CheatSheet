@@ -3,11 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import index from '../../data/course-index.json'
 import config from '../class-api.json'
+import { majorLabel } from '../../../../data/majors.mjs'
 import Icon from './Icon.vue'
 
-const props = defineProps<{ online?: {courseCode: string; course: string; department?: string} }>()
+const props = defineProps<{ online?: {courseCode: string; course: string; department?: string; majors?: string[]} }>()
 const { frontmatter, page } = useData()
-const registered = ref<{ course: string; department?: string }>()
+const registered = ref<{ course: string; department?: string; majors?: string[] }>()
 onMounted(async () => {
   if (props.online || !config.apiBaseUrl) return
   try {
@@ -19,6 +20,7 @@ onMounted(async () => {
 })
 const meta = computed<Record<string, any>>(() => props.online || {
   ...frontmatter.value,
+  majors: registered.value?.majors,
   course: registered.value?.course || frontmatter.value.course,
   department: registered.value?.department || frontmatter.value.department
 })
@@ -45,7 +47,7 @@ const upload = computed(() => {
       <h1>{{ meta.course }}</h1>
       <a class="solid" :href="upload"><Icon name="upload"/>上传资料</a>
     </div>
-    <div class="course-info">{{ [meta.courseCode, meta.department, semester, meta.schedule].filter(Boolean).join('　·　') }}</div>
+    <div class="course-info">{{ [meta.courseCode, meta.department, majorLabel(meta), semester, meta.schedule].filter(Boolean).join('　·　') }}</div>
     <nav v-if="entries.length" class="course-tabs" aria-label="切换教学班">
       <a v-for="item in entries" :key="item.link" :href="withBase(item.link)"
         :aria-current="item.repoPath === 'docs/'+page.relativePath ? 'page' : undefined">

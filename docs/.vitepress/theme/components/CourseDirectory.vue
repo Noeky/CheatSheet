@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { courseMajors, majorLabel, majors } from '../../../../data/majors.mjs';
+import MajorFilter from './MajorFilter.vue';
 import { memberRequest, isAdmin } from '../classSession';
 import { nextTick, computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import ddlData from '../../data/ddls.json';
@@ -25,6 +27,7 @@ interface LiveCourseEntry {
   course: string;
   department?: string;
   note?: string;
+  majors?: string[];
 }
 
 interface CourseCard {
@@ -36,6 +39,7 @@ interface CourseCard {
   repoDir: string;
   isLive: boolean;
   materials: number;
+  majors: string[];
   classes: { label: string; link: string }[];
 }
 
@@ -48,6 +52,7 @@ const liveCourses = ref<LiveCourseEntry[]>([]);
 
 const unavailable = ref(false);
 const keyword = ref('');
+const selectedMajor = ref('');
 const showForm = ref(false);
 const submitting = ref(false);
 const formError = ref('');
@@ -56,7 +61,8 @@ const formSuccess = ref('');
 const form = reactive({
   courseCode: '',
   course: '',
-  department: ''
+  department: '',
+  majors: [] as string[]
 });
 
 const adminError = ref('');
@@ -124,6 +130,7 @@ const courses = computed<CourseCard[]>(() => {
         link: '',
         repoDir: '',
         isLive: false,
+        majors: courseMajors(entry),
         materials: 0,
         classes: []
       };
@@ -152,6 +159,7 @@ const courses = computed<CourseCard[]>(() => {
     const existing = map.get(code);
     if (existing) {
       existing.isLive = true;
+      existing.majors = courseMajors(live);
       existing.course = live.course || existing.course;
       if (!existing.department && live.department) {
         existing.department = live.department;
@@ -164,6 +172,7 @@ const courses = computed<CourseCard[]>(() => {
       course: live.course || code,
       department: live.department || '',
       link: courseDetailLink(code),
+      majors: courseMajors(live),
       materials: 0,
       repoDir: '',
       isLive: true,
@@ -180,13 +189,13 @@ const courses = computed<CourseCard[]>(() => {
 
 const filteredCourses = computed(() => {
   const q = keyword.value.trim().toLowerCase();
-  if (!q) return courses.value;
   return courses.value.filter(
-    (c) =>
+    (c) => (!selectedMajor.value || c.majors.includes(selectedMajor.value)) && (
+      !q || c.majors.some(major => major.includes(q)) ||
       c.courseCode.toLowerCase().includes(q) ||
       c.course.toLowerCase().includes(q) ||
       c.department.toLowerCase().includes(q) ||
-      c.classes.some(cls => cls.label.toLowerCase().includes(q))
+      c.classes.some(cls => cls.label.toLowerCase().includes(q)))
   );
 });
 
@@ -235,7 +244,7 @@ function editItem(card: CourseCard) {
   const row = liveCourses.value.find(item => item.courseCode === card.courseCode);
   if (!row || !isAdmin.value) return;
   editing.value = row.courseCode;
-  Object.assign(form, { courseCode: row.courseCode, course: row.course, department: row.department || '' });
+  Object.assign(form, { courseCode: row.courseCode, course: row.course, department: row.department || '', majors: [...card.majors] });
   formError.value = formSuccess.value = '';
   showForm.value = true;
   nextTick(() => formElement.value?.scrollIntoView({ block: 'center' }));
@@ -244,6 +253,9 @@ function editItem(card: CourseCard) {
 function toggleForm() {
   if (editing.value) return cancelEdit();
   showForm.value = !showForm.value;
+  if (showForm.value && selectedMajor.value && !form.courseCode && !form.course && !form.majors.length) {
+    form.majors = [selectedMajor.value];
+  }
   formError.value = '';
   formSuccess.value = '';
 }
@@ -274,7 +286,8 @@ async function handleSubmit() {
     const res = await memberRequest('/api/courses' + (editing.value ? '/' + encodeURIComponent(editing.value) : ''), {
       courseCode,
       course,
-      department: form.department.trim()
+      department: form.department.trim(),
+      majors: form.majors
     }, editing.value ? 'PUT' : 'POST');
     if (!res) return;
 
@@ -292,6 +305,8 @@ async function handleSubmit() {
     form.courseCode = '';
     form.course = '';
     form.department = '';
+    if (selectedMajor.value && !form.majors.includes(selectedMajor.value)) selectedMajor.value = '';
+    form.majors = [];
     formSuccess.value = (editing.value ? '已修改课程 ' : '已添加课程 ') + `${courseCode} · ${course}`;
     if (editing.value) cancelEdit();
     showForm.value = false;
@@ -305,6 +320,7 @@ async function handleSubmit() {
 
 <template>
   <div class="course-directory">
+    <MajorFilter v-model="selectedMajor" />
     <div class="course-toolbar">
       <label class="search-wrap"><Icon name="search" />
       <input
@@ -360,7 +376,12 @@ async function handleSubmit() {
             placeholder="例如：工学院 / 信息科学技术学院"
           />
         </div>
-
+        <fieldset class="major-options">
+          <legend>适用专业（可多选）</legend>
+          <label v-for="major in majors" :key="major">
+            <input v-model="form.majors" type="checkbox" :value="major" />{{ major }}
+          </label>
+        </fieldset>
       </div>
 
       <div v-if="formError" class="ddl-feedback error">
@@ -388,7 +409,7 @@ async function handleSubmit() {
         <span class="symbol"><Icon name="book"/></span>
         <div class="course-copy">
           <a :href="withBase(card.link)" class="course-name">{{ card.course }}</a>
-          <div class="course-info">{{ [card.courseCode, card.department].filter(Boolean).join('　·　') }}</div>
+          <div class="course-info">{{ [card.courseCode, majorLabel(card) || card.department].filter(Boolean).join('　·　') }}</div>
           <div v-if="card.classes.length" class="class-links">
             <a v-for="cls in card.classes" :key="cls.link" :href="withBase(cls.link)">{{ cls.label }} ›</a>
           </div>
@@ -418,3 +439,11 @@ async function handleSubmit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.major-options { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; min-width: 0; font-size: 14px; }
+.major-options legend { margin-bottom: 6px; }
+.major-options label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.major-options input { accent-color: var(--vp-c-brand-1); }
+@media (max-width: 640px) { .major-options { grid-column: 1 / -1; } }
+</style>

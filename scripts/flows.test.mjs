@@ -292,3 +292,20 @@ test('班级成员可修改并删除他人登记的 DDL，游客及失效会话�
   assert.equal((await request(path, null, 'DELETE', token)).status, 200);
   assert.deepEqual((await (await request('ddls', null, 'GET')).json()).items, []);
 });
+
+test('专业归属保留课程号、允许共修、校验新专业并保留管理员修改', async () => {
+  const codes = ['00330220','00331540','00331900','00332242','00332281','00332300','00334280','00334390','00334450','00334590'];
+  const all = ['理论与应用力学', '能源', '机器人'];
+  const request = mockService(new Map([['courses', JSON.stringify(codes.map(courseCode => ({ courseCode, course: courseCode })))]]));
+  const list = async () => (await (await request('courses', null, 'GET')).json()).items;
+  const rows = await list();
+  assert.deepEqual(rows.map(row => row.majors), [...'3141133313'].map(d => d === '4' ? all : [all[Number(d)-1]]));
+  const course = { courseCode: 'XYZ', course: '共修测试' };
+  assert.equal((await request('courses', { ...course, majors: ['未知'] })).status, 400);
+  const result = await request('courses', { ...course, majors: ['机器人', '能源', '能源'] });
+  assert.deepEqual((await result.json()).item.majors, ['能源', '机器人']);
+  const target = 'courses/' + codes[0];
+  await request(target, { ...rows[0], majors: ['能源'] }, 'PUT');
+  await request(target, { courseCode: codes[0], course: '新名' }, 'PUT');
+  assert.deepEqual((await list()).find(row => row.courseCode === codes[0]).majors, ['能源']);
+});

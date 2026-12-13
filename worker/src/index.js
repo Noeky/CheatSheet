@@ -1,3 +1,4 @@
+import { courseMajors, majors } from '../../data/majors.mjs';
 import { previewPdf } from './pdf.js';
 
 const ALLOWED_CATEGORIES = new Set(['课程', '班级事务', '学业/教务', '活动报名', '其他']);
@@ -285,7 +286,7 @@ export default {
 
     if (request.method === 'GET' && pathname === '/api/courses') {
       const items = (await env.CLASS_KV.get('courses', 'json')) || [];
-      return jsonResponse({ items }, 200, corsHeaders);
+      return jsonResponse({ items: items.map(row => ({ ...row, majors: courseMajors(row) })) }, 200, corsHeaders);
     }
 
     const editCourse = request.method === 'PUT' && pathname.startsWith('/api/courses/');
@@ -339,7 +340,12 @@ export default {
       if (!previous && items.length >= MAX_ITEMS) {
         return jsonResponse({ error: '课程数量已达上限，请联系管理员' }, 409, corsHeaders);
       }
+      const selected = body.majors === undefined ? courseMajors(previous || { courseCode }) : body.majors;
+      if (!Array.isArray(selected) || selected.some(value => !majors.includes(value))) {
+        return jsonResponse({ error: '请选择有效的专业' }, 400, corsHeaders);
+      }
       const newCourse = {
+        majors: majors.filter(value => selected.includes(value)),
         courseCode,
         course,
         department,
